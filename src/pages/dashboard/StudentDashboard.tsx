@@ -27,6 +27,8 @@ export const StudentDashboard: React.FC = () => {
 
   const mySubmissions = submissions.filter((s) => s.studentId === currentUser.id);
   const myCompletedMaterials = materials.filter((m) => m.isCompletedByStudent);
+  const activeExams = exams.filter((e) => e.status === 'active');
+  const featuredExam = activeExams[0] || exams[0];
 
   return (
     <div className="space-y-6">
@@ -40,17 +42,20 @@ export const StudentDashboard: React.FC = () => {
             Semangat Belajar, {currentUser.name}!
           </h1>
           <p className="text-xs sm:text-sm text-blue-200 mt-2 leading-relaxed">
-            Kelas: {currentUser.className || 'XI MIPA 1'} • NISN: {currentUser.identifierNumber}. Ada 1 ujian CBT tengah semester aktif dan materi baru yang dapat kamu pelajari hari ini.
+            Kelas: {currentUser.className || 'XI MIPA 1'} • NISN: {currentUser.identifierNumber}.{' '}
+            {activeExams.length > 0
+              ? `Ada ${activeExams.length} sesi ujian CBT yang telah dibuka guru dan materi baru yang dapat kamu pelajari hari ini.`
+              : 'Belum ada sesi ujian CBT yang dibuka guru saat ini. Pantau jadwal dan pelajari materi terbaru hari ini.'}
           </p>
 
           <div className="mt-5 flex flex-wrap gap-2.5">
             <Button
               variant="secondary"
               size="sm"
-              onClick={() => navigate('/exams/exam-cbt-info-uts')}
+              onClick={() => navigate('/exams')}
               leftIcon={<FileText className="w-4 h-4 text-[#142B50]" />}
             >
-              Ikuti Ujian CBT Informatika
+              {activeExams.length > 0 ? 'Buka Ujian CBT Aktif' : 'Lihat Jadwal Ujian CBT'}
             </Button>
             <Button
               variant="outline"
@@ -138,48 +143,58 @@ export const StudentDashboard: React.FC = () => {
       {/* Main Grid: Jadwal Hari Ini & Ujian CBT Aktif */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Active Exam Card */}
-        <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-amber-200 shadow-sm relative overflow-hidden bg-gradient-to-r from-amber-50/50 to-white">
-          <div className="flex items-center justify-between mb-3">
-            <span className="text-[11px] font-bold text-amber-700 bg-amber-100 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1.5">
-              <span className="w-2 h-2 rounded-full bg-amber-600 animate-pulse"></span>
-              Sedang Berlangsung (CBT Aktif)
-            </span>
-            <span className="text-xs text-slate-500 font-medium">Batas Waktu: 20 Nov 2026</span>
-          </div>
-
-          <h2 className="text-base font-bold text-slate-900">
-            Penilaian Sumatif Tengah Semester: Informatika & Algoritma
-          </h2>
-          <p className="text-xs text-slate-600 mt-1 leading-relaxed">
-            Ujian Computer-Based Test (CBT) menguji pemahaman materi Berpikir Komputasional, Algoritma Pencarian & Sorting, dan Analisis Kompleksitas Big-O.
-          </p>
-
-          <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-600 border-t border-amber-200/60 pt-3">
-            <div className="flex items-center gap-1.5">
-              <Clock className="w-4 h-4 text-slate-400" />
-              <span>Durasi: 45 Menit</span>
+        {featuredExam && (
+          <div className="lg:col-span-2 bg-white p-5 rounded-xl border border-slate-200 shadow-sm relative overflow-hidden">
+            <div className="flex items-center justify-between mb-3">
+              {featuredExam.status === 'active' ? (
+                <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1.5">
+                  <span className="w-2 h-2 rounded-full bg-emerald-600 animate-pulse"></span>
+                  Sesi Dibuka Guru (CBT Aktif)
+                </span>
+              ) : (
+                <span className="text-[11px] font-bold text-amber-800 bg-amber-50 border border-amber-200 px-2.5 py-0.5 rounded-full inline-flex items-center gap-1.5">
+                  Menunggu Guru Memulai Sesi
+                </span>
+              )}
+              <span className="text-xs text-slate-500 font-medium">{featuredExam.subjectName}</span>
             </div>
-            <div className="flex items-center gap-1.5">
-              <FileText className="w-4 h-4 text-slate-400" />
-              <span>Jumlah Soal: 5 Butir Objektif</span>
-            </div>
-            <div className="flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600" />
-              <span>Passing Grade (KKM): 75</span>
-            </div>
-          </div>
 
-          <div className="mt-5">
-            <Button
-              variant="primary"
-              size="md"
-              onClick={() => navigate('/exams/exam-cbt-info-uts')}
-              rightIcon={<ArrowRight className="w-4 h-4" />}
-            >
-              Mulai Mengerjakan Ujian CBT Sekarang
-            </Button>
+            <h2 className="text-base font-bold text-slate-900">
+              {featuredExam.title}
+            </h2>
+            <p className="text-xs text-slate-600 mt-1 leading-relaxed">
+              {featuredExam.description}
+            </p>
+
+            <div className="mt-4 flex flex-wrap items-center gap-4 text-xs text-slate-600 border-t border-slate-100 pt-3">
+              <div className="flex items-center gap-1.5">
+                <Clock className="w-4 h-4 text-slate-400" />
+                <span>Durasi: {featuredExam.durationMinutes} Menit</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <FileText className="w-4 h-4 text-slate-400" />
+                <span>Jumlah Soal: {featuredExam.totalQuestions} Butir Objektif</span>
+              </div>
+              <div className="flex items-center gap-1.5">
+                <CheckCircle2 className="w-4 h-4 text-emerald-600" />
+                <span>Passing Grade (KKM): {featuredExam.passingScore}</span>
+              </div>
+            </div>
+
+            <div className="mt-5">
+              <Button
+                variant="primary"
+                size="md"
+                onClick={() => navigate('/exams')}
+                rightIcon={<ArrowRight className="w-4 h-4" />}
+              >
+                {featuredExam.status === 'active'
+                  ? 'Masukkan Token & Mulai CBT'
+                  : 'Lihat Daftar Ujian CBT'}
+              </Button>
+            </div>
           </div>
-        </div>
+        )}
 
         {/* AI Tutor Quick Box */}
         <div className="bg-[#142B50] text-white p-5 rounded-xl shadow-sm flex flex-col justify-between">

@@ -40,7 +40,7 @@ export const ExamResultPage: React.FC = () => {
       <Breadcrumb
         items={[
           { label: 'Ujian CBT', href: '/exams' },
-          { label: exam.title, href: `/exams/${exam.id}` },
+          { label: exam.title, href: '/exams' },
           { label: 'Hasil & Pembahasan Soal' },
         ]}
       />
@@ -89,18 +89,22 @@ export const ExamResultPage: React.FC = () => {
           </div>
         </div>
 
-        <div className="mt-6 flex justify-center gap-3">
+        <div className="mt-6 flex flex-wrap justify-center gap-3">
           <Button
             variant="primary"
             size="md"
-            onClick={() => navigate('/student/dashboard')}
+            onClick={() =>
+              navigate(currentUser.role === 'siswa' ? '/student/dashboard' : '/exams')
+            }
           >
-            Kembali ke Dashboard Belajar
+            {currentUser.role === 'siswa'
+              ? 'Kembali ke Dashboard Belajar'
+              : 'Kembali ke Kontrol Ujian CBT'}
           </Button>
           <Button
             variant="outline"
             size="md"
-            onClick={() => navigate('/gradebook')}
+            onClick={() => navigate(currentUser.role === 'siswa' ? '/reports' : '/gradebook')}
           >
             Lihat Rekap Rapor
           </Button>

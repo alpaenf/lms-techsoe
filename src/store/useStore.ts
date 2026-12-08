@@ -33,6 +33,7 @@ import {
   INITIAL_ASSIGNMENTS,
   INITIAL_SUBMISSIONS,
   INITIAL_EXAMS,
+  INITIAL_EXAM_ATTEMPTS,
   INITIAL_GRADES,
   INITIAL_ATTENDANCE,
   INITIAL_TEACHER_ATTENDANCE,
@@ -94,6 +95,11 @@ interface AppState {
   exams: CBTExam[];
   examAttempts: StudentExamAttempt[];
   submitExamAttempt: (attempt: Omit<StudentExamAttempt, 'id' | 'submittedAt'>) => void;
+  startExamSession: (examId: string) => void;
+  finishExamSession: (examId: string) => void;
+  resetExamSession: (examId: string) => void;
+  regenerateExamToken: (examId: string) => void;
+  addExam: (exam: Omit<CBTExam, 'id'>) => void;
 
   // Grades
   grades: GradeRecord[];
@@ -168,6 +174,24 @@ const getInitialStoredData = () => {
 
 const savedData = getInitialStoredData();
 
+const hydrateExams = (storedExams?: CBTExam[]): CBTExam[] => {
+  if (!storedExams || storedExams.length === 0) return INITIAL_EXAMS;
+  // Upgrade legacy stored exams that predate status/accessToken fields
+  const isLegacy = storedExams.some((e) => !e.status || !e.accessToken);
+  if (isLegacy) {
+    return INITIAL_EXAMS;
+  }
+  return storedExams;
+};
+
+const hydrateExamAttempts = (storedAttempts?: StudentExamAttempt[], storedExams?: CBTExam[]): StudentExamAttempt[] => {
+  if (!storedAttempts) return INITIAL_EXAM_ATTEMPTS;
+  if (storedAttempts.length === 0 && (!storedExams || storedExams.some((e) => !e.status))) {
+    return INITIAL_EXAM_ATTEMPTS;
+  }
+  return storedAttempts;
+};
+
 export const useStore = create<AppState>((set, get) => ({
   currentUser: savedData?.currentUser || INITIAL_USERS[0], // default Admin
   schoolProfile: savedData?.schoolProfile || INITIAL_SCHOOL_PROFILE,
@@ -179,8 +203,8 @@ export const useStore = create<AppState>((set, get) => ({
   bookmarkedBookIds: savedData?.bookmarkedBookIds || ['book-info-sma-11'],
   assignments: savedData?.assignments || INITIAL_ASSIGNMENTS,
   submissions: savedData?.submissions || INITIAL_SUBMISSIONS,
-  exams: savedData?.exams || INITIAL_EXAMS,
-  examAttempts: savedData?.examAttempts || [],
+  exams: hydrateExams(savedData?.exams),
+  examAttempts: hydrateExamAttempts(savedData?.examAttempts, savedData?.exams),
   grades: savedData?.grades || INITIAL_GRADES,
   attendance: savedData?.attendance || INITIAL_ATTENDANCE,
   teacherAttendance: savedData?.teacherAttendance || INITIAL_TEACHER_ATTENDANCE,
@@ -382,7 +406,76 @@ export const useStore = create<AppState>((set, get) => ({
       submittedAt: new Date().toISOString(),
     };
     set((state) => ({
-      examAttempts: [newAttempt, ...state.examAttempts],
+      examAttempts: [newAttempt, ...state.examAttempts.filter((a) => !(a.examId === attempt.examId && a.studentId === attempt.studentId))],
+    }));
+    saveState(get());
+  },
+
+  startExamSession: (examId) => {
+    const { currentUser } = get();
+    set((state) => ({
+      exams: state.exams.map((e) =>
+        e.id === examId
+          ? {
+              ...e,
+              status: 'active',
+              startedAt: new Date().toISOString(),
+              startedBy: currentUser.name,
+            }
+          : e
+      ),
+    }));
+    saveState(get());
+  },
+
+  finishExamSession: (examId) => {
+    set((state) => ({
+      exams: state.exams.map((e) =>
+        e.id === examId
+          ? {
+              ...e,
+              status: 'finished',
+            }
+          : e
+      ),
+    }));
+    saveState(get());
+  },
+
+  resetExamSession: (examId) => {
+    set((state) => ({
+      exams: state.exams.map((e) =>
+        e.id === examId
+          ? {
+              ...e,
+              status: 'waiting',
+              startedAt: undefined,
+            }
+          : e
+      ),
+    }));
+    saveState(get());
+  },
+
+  regenerateExamToken: (examId) => {
+    const randomNum = Math.floor(1000 + Math.random() * 9000);
+    set((state) => ({
+      exams: state.exams.map((e) => {
+        if (e.id !== examId) return e;
+        const prefix = e.subjectName.replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'CBT';
+        return {
+          ...e,
+          accessToken: `${prefix}-${randomNum}`,
+        };
+      }),
+    }));
+    saveState(get());
+  },
+
+  addExam: (newExam) => {
+    const id = `exam-${Date.now()}`;
+    set((state) => ({
+      exams: [{ ...newExam, id }, ...state.exams],
     }));
     saveState(get());
   },
@@ -698,7 +791,7 @@ Apakah kamu ingin kita coba kerjakan satu latihan soal terkait topik ini bersama
       assignments: INITIAL_ASSIGNMENTS,
       submissions: INITIAL_SUBMISSIONS,
       exams: INITIAL_EXAMS,
-      examAttempts: [],
+      examAttempts: INITIAL_EXAM_ATTEMPTS,
       grades: INITIAL_GRADES,
       attendance: INITIAL_ATTENDANCE,
       teacherAttendance: INITIAL_TEACHER_ATTENDANCE,

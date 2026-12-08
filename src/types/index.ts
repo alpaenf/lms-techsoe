@@ -169,6 +169,10 @@ export interface CBTExam {
   endTime: string;
   questions: CBTQuestion[];
   isRandomized: boolean;
+  status: 'waiting' | 'active' | 'finished';
+  accessToken: string;
+  startedAt?: string;
+  startedBy?: string;
 }
 
 export interface StudentExamAttempt {

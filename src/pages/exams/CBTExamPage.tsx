@@ -9,6 +9,8 @@ import {
   ChevronRight,
   ShieldCheck,
   Save,
+  Lock,
+  ArrowLeft,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { Button } from '../../components/common/Button';
@@ -18,9 +20,14 @@ import { Modal } from '../../components/common/Modal';
 export const CBTExamPage: React.FC = () => {
   const { examId } = useParams<{ examId: string }>();
   const navigate = useNavigate();
-  const { exams, submitExamAttempt, currentUser } = useStore();
+  const { exams, examAttempts, submitExamAttempt, currentUser } = useStore();
 
   const exam = exams.find((e) => e.id === examId) || exams[0];
+  const isStudent = currentUser.role === 'siswa';
+  const existingAttempt = examAttempts.find(
+    (a) => a.examId === exam.id && a.studentId === currentUser.id
+  );
+  const canTakeExam = isStudent && exam.status === 'active' && !existingAttempt;
 
   // Exam state
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -30,8 +37,10 @@ export const CBTExamPage: React.FC = () => {
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [autosaveIndicator, setAutosaveIndicator] = useState(false);
 
-  // Countdown timer effect
+  // Countdown timer effect (only runs for active student exam session)
   useEffect(() => {
+    if (!canTakeExam) return;
+
     const timer = setInterval(() => {
       setTimeLeftSeconds((prev) => {
         if (prev <= 1) {
@@ -44,7 +53,7 @@ export const CBTExamPage: React.FC = () => {
     }, 1000);
 
     return () => clearInterval(timer);
-  }, []);
+  }, [canTakeExam]);
 
   const formatTimer = (seconds: number) => {
     const m = Math.floor(seconds / 60);
@@ -98,6 +107,100 @@ export const CBTExamPage: React.FC = () => {
 
   const answeredCount = Object.keys(answers).length;
   const isFlagged = flaggedQuestions.includes(currentQuestion.id);
+
+  // Guard 1: Non-student roles cannot take CBT exams
+  if (!isStudent) {
+    return (
+      <div className="min-h-screen bg-[#F5F7FB] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-[#EAF0F8] text-[#142B50] mx-auto flex items-center justify-center">
+            <ShieldCheck className="w-7 h-7" />
+          </div>
+          <Badge variant="primary" size="md">
+            Akses Khusus Peserta Didik
+          </Badge>
+          <h1 className="text-lg font-bold text-slate-900">
+            Ruang Pengerjaan CBT Hanya untuk Siswa
+          </h1>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Anda masuk sebagai <strong>{currentUser.name}</strong> ({currentUser.role.toUpperCase()}). Pendidik dan pengawas tidak mengerjakan ujian CBT, melainkan mengontrol mulai/berhentinya sesi, membagikan token, serta memantau nilai peserta melalui halaman Kontrol Ujian CBT.
+          </p>
+          <div className="pt-2 flex justify-center">
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => navigate('/exams')}
+              leftIcon={<ArrowLeft className="w-4 h-4" />}
+            >
+              Kembali ke Kontrol Ujian CBT
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Guard 2: Student already submitted this exam
+  if (existingAttempt) {
+    return (
+      <div className="min-h-screen bg-[#F5F7FB] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-emerald-50 text-emerald-600 mx-auto flex items-center justify-center">
+            <CheckCircle2 className="w-7 h-7" />
+          </div>
+          <h1 className="text-lg font-bold text-slate-900">Ujian Sudah Dikerjakan</h1>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            Anda sudah mengumpulkan ujian <strong>{exam.title}</strong> dengan nilai akhir{' '}
+            <strong>{existingAttempt.score} / 100</strong>.
+          </p>
+          <div className="pt-2 flex flex-wrap justify-center gap-2">
+            <Button variant="outline" size="sm" onClick={() => navigate('/exams')}>
+              Daftar Ujian
+            </Button>
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => navigate(`/exams/${exam.id}/result`)}
+            >
+              Lihat Hasil & Pembahasan
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  // Guard 3: Exam session has not been started by teacher or already closed
+  if (exam.status !== 'active') {
+    return (
+      <div className="min-h-screen bg-[#F5F7FB] flex items-center justify-center p-4">
+        <div className="max-w-md w-full bg-white rounded-2xl border border-slate-200 shadow-sm p-6 sm:p-8 text-center space-y-4">
+          <div className="w-14 h-14 rounded-2xl bg-amber-50 text-amber-700 mx-auto flex items-center justify-center">
+            <Lock className="w-7 h-7" />
+          </div>
+          <Badge variant={exam.status === 'waiting' ? 'warning' : 'default'} size="md">
+            {exam.status === 'waiting' ? 'Menunggu Guru Memulai Sesi' : 'Sesi Ujian Telah Ditutup'}
+          </Badge>
+          <h1 className="text-lg font-bold text-slate-900">{exam.title}</h1>
+          <p className="text-xs text-slate-600 leading-relaxed">
+            {exam.status === 'waiting'
+              ? 'Sesi ujian CBT ini belum dibuka oleh guru pengampu. Silakan tunggu hingga guru menekan tombol Mulai Sesi Ujian dan mengumumkan token kelas.'
+              : 'Sesi ujian CBT ini telah diakhiri oleh guru pengampu sehingga tidak lagi menerima pengerjaan baru.'}
+          </p>
+          <div className="pt-2 flex justify-center">
+            <Button
+              variant="primary"
+              size="md"
+              onClick={() => navigate('/exams')}
+              leftIcon={<ArrowLeft className="w-4 h-4" />}
+            >
+              Kembali ke Daftar Ujian
+            </Button>
+          </div>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="min-h-screen bg-[#F5F7FB] flex flex-col fixed inset-0 z-50">

@@ -262,30 +262,75 @@ export const SubjectDetailPage: React.FC = () => {
             </div>
 
             <div className="space-y-3">
-              {subjectExams.map((exam) => (
-                <div
-                  key={exam.id}
-                  className="p-4 rounded-xl border border-amber-200 bg-amber-50/40 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
-                >
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <span className="font-bold text-xs text-slate-900">{exam.title}</span>
-                      <Badge variant="warning">Sedang Aktif</Badge>
-                    </div>
-                    <p className="text-xs text-slate-600 mt-1">{exam.description}</p>
-                    <p className="text-[11px] text-slate-500 mt-1">
-                      Durasi: {exam.durationMinutes} Menit • {exam.totalQuestions} Butir Soal • KKM: {exam.passingScore}
-                    </p>
-                  </div>
-                  <Button
-                    variant="primary"
-                    size="sm"
-                    onClick={() => navigate(`/exams/${exam.id}`)}
+              {subjectExams.map((exam) => {
+                const isStudentRole = currentUser.role === 'siswa';
+                const isStaffRole =
+                  currentUser.role === 'guru' ||
+                  currentUser.role === 'admin' ||
+                  currentUser.role === 'kepala';
+
+                return (
+                  <div
+                    key={exam.id}
+                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                   >
-                    Masuk ke Ujian CBT
-                  </Button>
-                </div>
-              ))}
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-xs text-slate-900">{exam.title}</span>
+                        <Badge
+                          variant={
+                            exam.status === 'active'
+                              ? 'success'
+                              : exam.status === 'waiting'
+                              ? 'warning'
+                              : 'default'
+                          }
+                        >
+                          {exam.status === 'active'
+                            ? 'Sedang Berlangsung'
+                            : exam.status === 'waiting'
+                            ? 'Menunggu Guru Mulai'
+                            : 'Sesi Ditutup'}
+                        </Badge>
+                      </div>
+                      <p className="text-xs text-slate-600 mt-1">{exam.description}</p>
+                      <p className="text-[11px] text-slate-500 mt-1">
+                        Durasi: {exam.durationMinutes} Menit • {exam.totalQuestions} Butir Soal • KKM: {exam.passingScore}
+                      </p>
+                    </div>
+                    {isStaffRole ? (
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => navigate('/exams')}
+                      >
+                        Kelola & Mulai Sesi CBT
+                      </Button>
+                    ) : isStudentRole ? (
+                      <Button
+                        variant={exam.status === 'active' ? 'primary' : 'outline'}
+                        size="sm"
+                        disabled={exam.status !== 'active'}
+                        onClick={() => navigate('/exams')}
+                      >
+                        {exam.status === 'active'
+                          ? 'Buka Ujian CBT'
+                          : exam.status === 'waiting'
+                          ? 'Menunggu Guru Mulai'
+                          : 'Sesi Ditutup'}
+                      </Button>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => navigate('/exams')}
+                      >
+                        Lihat Status Ujian
+                      </Button>
+                    )}
+                  </div>
+                );
+              })}
             </div>
           </div>
         )}
