@@ -22,6 +22,7 @@ import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { MediaEmbed } from '../../components/common/MediaEmbed';
 import { FilePreviewModal } from '../../components/common/FilePreviewModal';
+import { FileDropzone } from '../../components/common/FileDropzone';
 import {
   DOCUMENT_EXTENSIONS,
   IMAGE_EXTENSIONS,
@@ -143,15 +144,11 @@ export const QuestionBankPage: React.FC = () => {
     setIsModalOpen(true);
   };
 
-  const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const handleImageSelect = async (file: File) => {
     setUploadError('');
     const validation = validateFileUpload(file, IMAGE_EXTENSIONS, MAX_UPLOAD_SIZE_MB);
     if (!validation.valid) {
       setUploadError(validation.error || 'Format gambar tidak didukung.');
-      e.target.value = '';
       return;
     }
 
@@ -168,15 +165,11 @@ export const QuestionBankPage: React.FC = () => {
     }
   };
 
-  const handleDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const handleDocSelect = async (file: File) => {
     setDocUploadError('');
     const validation = validateFileUpload(file, DOCUMENT_EXTENSIONS, MAX_UPLOAD_SIZE_MB);
     if (!validation.valid) {
       setDocUploadError(validation.error || 'Format dokumen tidak didukung.');
-      e.target.value = '';
       return;
     }
 
@@ -491,30 +484,17 @@ export const QuestionBankPage: React.FC = () => {
                 />
               </div>
             ) : (
-              <div className="p-4 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/70 text-center space-y-1.5">
-                <Upload className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
-                <div className="text-xs text-slate-600">
-                  <label
-                    htmlFor="qb-image-input"
-                    className="font-bold text-[#142B50] hover:underline cursor-pointer"
-                  >
-                    Pilih gambar pendukung
-                  </label>
-                  <span className="text-slate-500"> (.jpg, .jpeg, .png, .webp)</span>
-                </div>
-                {isUploading && (
-                  <p className="text-[11px] text-slate-500">Mengunggah gambar...</p>
-                )}
-              </div>
+              <FileDropzone
+                id="qb-image-input"
+                accept=".jpg,.jpeg,.png,.webp"
+                onFileSelect={handleImageSelect}
+                isUploading={isUploading}
+                uploadingText="Mengunggah gambar..."
+                actionLabel="Pilih gambar pendukung"
+                hint="Format: .jpg, .jpeg, .png, .webp"
+                compact
+              />
             )}
-
-            <input
-              id="qb-image-input"
-              type="file"
-              accept=".jpg,.jpeg,.png,.webp"
-              onChange={handleImageUpload}
-              className="sr-only"
-            />
 
             {uploadError && (
               <p className="text-xs text-red-600 font-medium flex items-center gap-1.5">
@@ -546,23 +526,17 @@ export const QuestionBankPage: React.FC = () => {
                 </button>
               </div>
             ) : (
-              <div className="p-3.5 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/70 text-center space-y-1">
-                <FileText className="w-5 h-5 text-slate-400 mx-auto" aria-hidden="true" />
-                <div className="text-xs text-slate-600">
-                  <label htmlFor="qb-doc-input" className="font-bold text-[#142B50] hover:underline cursor-pointer">
-                    Pilih dokumen soal
-                  </label>
-                  <span className="text-slate-500"> (.pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx)</span>
-                </div>
-              </div>
+              <FileDropzone
+                id="qb-doc-input"
+                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+                onFileSelect={handleDocSelect}
+                isUploading={isUploading}
+                actionLabel="Pilih dokumen soal"
+                hint="Format: .pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx"
+                icon="document"
+                compact
+              />
             )}
-            <input
-              id="qb-doc-input"
-              type="file"
-              accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
-              onChange={handleDocUpload}
-              className="sr-only"
-            />
             {docUploadError && (
               <p className="text-xs text-red-600 font-medium flex items-center gap-1.5">
                 <AlertCircle className="w-4 h-4 shrink-0" />

@@ -38,6 +38,7 @@ import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { FilePreviewModal } from '../../components/common/FilePreviewModal';
+import { FileDropzone } from '../../components/common/FileDropzone';
 import { LEAVE_LETTER_EXTENSIONS, MAX_UPLOAD_SIZE_MB, validateFileUpload } from '../../utils/media';
 import { saveUploadedFile } from '../../utils/fileStorage';
 
@@ -276,15 +277,11 @@ export const AttendancePage: React.FC = () => {
     setTimeout(() => setCopiedCodeToast(false), 2000);
   };
 
-  const handleLeaveFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const handleLeaveFileSelect = async (file: File) => {
     setStudentLeaveUploadError('');
     const validation = validateFileUpload(file, LEAVE_LETTER_EXTENSIONS, MAX_UPLOAD_SIZE_MB);
     if (!validation.valid) {
       setStudentLeaveUploadError(validation.error || 'Berkas lampiran tidak valid.');
-      e.target.value = '';
       return;
     }
 
@@ -935,28 +932,16 @@ export const AttendancePage: React.FC = () => {
               <label htmlFor="leave-file-input" className="block text-xs font-semibold text-slate-700">
                 Lampiran Foto Surat Izin / Surat Dokter (.jpg, .jpeg, .png, .pdf, maks. {MAX_UPLOAD_SIZE_MB}MB)
               </label>
-              <div className="p-4 rounded-xl bg-slate-50 border-2 border-dashed border-slate-300 text-center space-y-1.5">
-                <Upload className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
-                <div className="text-xs text-slate-600">
-                  <label
-                    htmlFor="leave-file-input"
-                    className="font-bold text-[#142B50] hover:underline cursor-pointer"
-                  >
-                    Pilih foto surat atau PDF
-                  </label>
-                  <span className="text-slate-500"> (.jpg, .jpeg, .png, .pdf)</span>
-                </div>
-                <input
-                  id="leave-file-input"
-                  type="file"
-                  accept=".jpg,.jpeg,.png,.pdf"
-                  onChange={handleLeaveFileChange}
-                  className="sr-only"
-                />
-                {isLeaveUploading && (
-                  <p className="text-[11px] text-slate-500">Menyimpan lampiran...</p>
-                )}
-              </div>
+              <FileDropzone
+                id="leave-file-input"
+                accept=".jpg,.jpeg,.png,.pdf"
+                onFileSelect={handleLeaveFileSelect}
+                isUploading={isLeaveUploading}
+                uploadingText="Menyimpan lampiran..."
+                actionLabel="Pilih foto surat atau PDF"
+                hint={`Format: .jpg, .jpeg, .png, .pdf (maks. ${MAX_UPLOAD_SIZE_MB}MB)`}
+                compact
+              />
 
               {studentLeaveAttachment && (
                 <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs">

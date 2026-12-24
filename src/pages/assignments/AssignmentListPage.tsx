@@ -23,6 +23,7 @@ import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { MediaEmbed } from '../../components/common/MediaEmbed';
+import { FileDropzone } from '../../components/common/FileDropzone';
 import {
   DOCUMENT_EXTENSIONS,
   MAX_UPLOAD_SIZE_MB,
@@ -65,15 +66,11 @@ export const AssignmentListPage: React.FC = () => {
     setTimeout(() => setToastMsg(null), 3000);
   };
 
-  const handleAssignmentFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const handleAssignmentFileSelect = async (file: File) => {
     setUploadError('');
     const validation = validateFileUpload(file, DOCUMENT_EXTENSIONS, MAX_UPLOAD_SIZE_MB);
     if (!validation.valid) {
       setUploadError(validation.error || 'Format dokumen tidak valid.');
-      e.target.value = '';
       return;
     }
 
@@ -85,7 +82,6 @@ export const AssignmentListPage: React.FC = () => {
       setUploadError('Gagal menyimpan dokumen soal. Silakan coba lagi.');
     } finally {
       setIsUploading(false);
-      e.target.value = '';
     }
   };
 
@@ -415,28 +411,15 @@ export const AssignmentListPage: React.FC = () => {
             <label htmlFor="asg-doc-input" className="block text-xs font-semibold text-slate-700">
               Lampiran Dokumen Soal / Lembar Kerja (Opsional: .pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx, maks. {MAX_UPLOAD_SIZE_MB}MB)
             </label>
-            <div className="p-4 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/70 text-center space-y-1">
-              <Upload className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
-              <div className="text-xs text-slate-600">
-                <label
-                  htmlFor="asg-doc-input"
-                  className="font-bold text-[#142B50] hover:underline cursor-pointer"
-                >
-                  Pilih file dokumen soal
-                </label>
-                <span className="text-slate-500"> (bisa lebih dari satu file)</span>
-              </div>
-              <input
-                id="asg-doc-input"
-                type="file"
-                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
-                onChange={handleAssignmentFileChange}
-                className="sr-only"
-              />
-              {isUploading && (
-                <p className="text-[11px] text-slate-500">Menyimpan berkas...</p>
-              )}
-            </div>
+            <FileDropzone
+              id="asg-doc-input"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+              onFileSelect={handleAssignmentFileSelect}
+              isUploading={isUploading}
+              actionLabel="Pilih file dokumen soal"
+              hint="Bisa lebih dari satu file (.pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx maks. 10MB)"
+              compact
+            />
 
             {attachments.length > 0 && (
               <div className="space-y-1.5">

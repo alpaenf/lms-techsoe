@@ -23,6 +23,7 @@ import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { MediaEmbed } from '../../components/common/MediaEmbed';
 import { FilePreviewModal } from '../../components/common/FilePreviewModal';
+import { FileDropzone } from '../../components/common/FileDropzone';
 import {
   DOCUMENT_EXTENSIONS,
   MAX_UPLOAD_SIZE_MB,
@@ -87,15 +88,11 @@ export const AssignmentDetailPage: React.FC = () => {
     setTimeout(() => setToastMsg(null), 3200);
   };
 
-  const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const handleFileSelect = async (file: File) => {
     setUploadError('');
     const validation = validateFileUpload(file, SUBMISSION_FILE_EXTENSIONS, MAX_UPLOAD_SIZE_MB);
     if (!validation.valid) {
       setUploadError(validation.error || 'Berkas tidak valid.');
-      e.target.value = '';
       return;
     }
 
@@ -175,15 +172,11 @@ export const AssignmentDetailPage: React.FC = () => {
     setIsEditTaskModalOpen(true);
   };
 
-  const handleEditTaskFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
-
+  const handleEditTaskFileSelect = async (file: File) => {
     setEditUploadError('');
     const validation = validateFileUpload(file, DOCUMENT_EXTENSIONS, MAX_UPLOAD_SIZE_MB);
     if (!validation.valid) {
       setEditUploadError(validation.error || 'Format dokumen tidak valid.');
-      e.target.value = '';
       return;
     }
 
@@ -195,7 +188,6 @@ export const AssignmentDetailPage: React.FC = () => {
       setEditUploadError('Gagal menyimpan dokumen soal.');
     } finally {
       setIsEditUploading(false);
-      e.target.value = '';
     }
   };
 
@@ -441,30 +433,14 @@ export const AssignmentDetailPage: React.FC = () => {
                   <label htmlFor="subm-file-input" className="block text-xs font-bold text-slate-800">
                     1. Unggah Dokumen / Foto {expectedType === 'file' ? '(Wajib)' : '(Opsional)'}
                   </label>
-                  <div className="p-5 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/60 text-center space-y-2">
-                    <Upload className="w-7 h-7 text-slate-400 mx-auto" aria-hidden="true" />
-                    <div className="text-xs text-slate-600">
-                      <label
-                        htmlFor="subm-file-input"
-                        className="font-bold text-[#142B50] hover:underline cursor-pointer"
-                      >
-                        Pilih berkas dari perangkat
-                      </label>
-                      <p className="text-[11px] text-slate-500 mt-0.5">
-                        Format didukung: .pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx, .jpg, .jpeg, .png (maksimal {MAX_UPLOAD_SIZE_MB} MB)
-                      </p>
-                    </div>
-                    <input
-                      id="subm-file-input"
-                      type="file"
-                      accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png"
-                      onChange={handleFileChange}
-                      className="sr-only"
-                    />
-                    {isUploading && (
-                      <p className="text-xs text-slate-500">Menyimpan berkas...</p>
-                    )}
-                  </div>
+                  <FileDropzone
+                    id="subm-file-input"
+                    accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png"
+                    onFileSelect={handleFileSelect}
+                    isUploading={isUploading}
+                    actionLabel="Pilih berkas dari perangkat"
+                    hint={`Format: .pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx, .jpg, .jpeg, .png (maks. ${MAX_UPLOAD_SIZE_MB} MB)`}
+                  />
 
                   {uploadedFile && (
                     <div className="p-3 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
@@ -796,22 +772,15 @@ export const AssignmentDetailPage: React.FC = () => {
             <label htmlFor="edit-asg-doc" className="block text-xs font-semibold text-slate-700">
               Lampiran Dokumen Soal (.pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx, maks. {MAX_UPLOAD_SIZE_MB}MB)
             </label>
-            <div className="p-4 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 text-center space-y-1">
-              <Upload className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
-              <div className="text-xs text-slate-600">
-                <label htmlFor="edit-asg-doc" className="font-bold text-[#142B50] hover:underline cursor-pointer">
-                  Tambah dokumen soal
-                </label>
-              </div>
-              <input
-                id="edit-asg-doc"
-                type="file"
-                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
-                onChange={handleEditTaskFileChange}
-                className="sr-only"
-              />
-              {isEditUploading && <p className="text-[11px] text-slate-500">Menyimpan berkas...</p>}
-            </div>
+            <FileDropzone
+              id="edit-asg-doc"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+              onFileSelect={handleEditTaskFileSelect}
+              isUploading={isEditUploading}
+              actionLabel="Tambah dokumen soal"
+              hint={`Format: .pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx (maks. ${MAX_UPLOAD_SIZE_MB}MB)`}
+              compact
+            />
 
             {editAttachments.map((att, idx) => (
               <div
