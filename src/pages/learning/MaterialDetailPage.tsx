@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   CheckCircle2,
@@ -12,9 +12,13 @@ import {
   Pencil,
   ShieldCheck,
   ExternalLink,
+  Presentation,
+  FileSpreadsheet,
+  Video,
+  Globe,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { LearningMaterial } from '../../types';
+import { FileAttachment, LearningMaterial, MaterialLinkItem } from '../../types';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
@@ -24,8 +28,16 @@ import { PptSlideViewer } from '../../components/common/PptSlideViewer';
 import { DocxDocumentViewer } from '../../components/common/DocxDocumentViewer';
 import { ExcelSheetViewer } from '../../components/common/ExcelSheetViewer';
 import { MaterialFormModal } from '../../components/learning/MaterialFormModal';
-import { getFileCategory, isSafeExternalUrl } from '../../utils/media';
+import { getFileCategory, getFileExtension, isSafeExternalUrl, parseMediaUrl } from '../../utils/media';
 import { getUploadedFileUrl, triggerAttachmentDownload } from '../../utils/fileStorage';
+import { cn } from '../../utils/cn';
+
+function getAttachmentIcon(att: FileAttachment) {
+  const cat = getFileCategory(att.name, att.mimeType);
+  if (cat === 'ppt') return <Presentation className="w-4 h-4 shrink-0" aria-hidden="true" />;
+  if (cat === 'excel') return <FileSpreadsheet className="w-4 h-4 shrink-0" aria-hidden="true" />;
+  return <FileText className="w-4 h-4 shrink-0" aria-hidden="true" />;
+}
 
 export const MaterialDetailPage: React.FC = () => {
   const { materialId } = useParams<{ materialId: string }>();
@@ -43,8 +55,9 @@ export const MaterialDetailPage: React.FC = () => {
   const subject = subjects.find((s) => s.id === material.subjectId) || subjects[0];
 
   const [commentText, setCommentText] = useState('');
-  const [isPreviewOpen, setIsPreviewOpen] = useState(false);
+  const [previewAttachment, setPreviewAttachment] = useState<FileAttachment | null>(null);
   const [isEditOpen, setIsEditOpen] = useState(false);
+  const [activeFileIdx, setActiveFileIdx] = useState(0);
   const [inlineFileUrl, setInlineFileUrl] = useState('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
@@ -52,24 +65,43 @@ export const MaterialDetailPage: React.FC = () => {
   const isStudent = currentUser.role === 'siswa';
   const isSupervisor = currentUser.role === 'admin' || currentUser.role === 'kepala';
 
-  const fileCategory = material.fileAttachment
-    ? getFileCategory(material.fileAttachment.name, material.fileAttachment.mimeType)
+  const allAttachments: FileAttachment[] = useMemo(() => {
+    if (material.fileAttachments && material.fileAttachments.length > 0) {
+      return material.fileAttachments;
+    }
+    return material.fileAttachment ? [material.fileAttachment] : [];
+  }, [material.fileAttachments, material.fileAttachment]);
+
+  const allLinks: MaterialLinkItem[] = useMemo(() => {
+    if (material.mediaLinks && material.mediaLinks.length > 0) {
+      return material.mediaLinks;
+    }
+    const legacyLink = material.externalUrl || material.videoUrl;
+    return legacyLink ? [{ id: 'legacy-link', url: legacyLink, title: material.title }] : [];
+  }, [material.mediaLinks, material.externalUrl, material.videoUrl, material.title]);
+
+  useEffect(() => {
+    setActiveFileIdx(0);
+  }, [material.id, allAttachments.length]);
+
+  const activeFile = allAttachments[activeFileIdx] || allAttachments[0] || null;
+  const activeFileCategory = activeFile
+    ? getFileCategory(activeFile.name, activeFile.mimeType)
     : null;
-  const mediaLink = material.externalUrl || material.videoUrl;
 
   useEffect(() => {
     let active = true;
-    if (!material.fileAttachment) {
+    if (!activeFile) {
       setInlineFileUrl('');
       return;
     }
-    getUploadedFileUrl(material.fileAttachment.storageKey, material.fileAttachment.url).then((url) => {
+    getUploadedFileUrl(activeFile.storageKey, activeFile.url).then((url) => {
       if (active) setInlineFileUrl(url);
     });
     return () => {
       active = false;
     };
-  }, [material.fileAttachment]);
+  }, [activeFile]);
 
   const triggerToast = (msg: string) => {
     setToastMsg(msg);
@@ -93,8 +125,9 @@ export const MaterialDetailPage: React.FC = () => {
     setCommentText('');
   };
 
-  const handleDownload = async () => {
-    const ok = await triggerAttachmentDownload(material.fileAttachment);
+  const handleDownload = async (att: FileAttachment | null) => {
+    if (!att) return;
+    const ok = await triggerAttachmentDownload(att);
     if (!ok) {
       triggerToast('Ini adalah data contoh. Unggah file asli agar bisa diunduh.');
     }
@@ -106,7 +139,7 @@ export const MaterialDetailPage: React.FC = () => {
   };
 
   const canInlinePdfPreview =
-    fileCategory === 'pdf' &&
+    activeFileCategory === 'pdf' &&
     !!inlineFileUrl &&
     inlineFileUrl !== '#demo-download' &&
     isSafeExternalUrl(inlineFileUrl);
@@ -138,6 +171,16 @@ export const MaterialDetailPage: React.FC = () => {
               <span className="text-xs text-slate-500 font-medium">
                 {material.subjectName}
               </span>
+              {allAttachments.length > 0 && (
+                <Badge variant="default" size="sm">
+                  {allAttachments.length} Dokumen
+                </Badge>
+              )}
+              {allLinks.length > 0 && (
+                <Badge variant="default" size="sm">
+                  {allLinks.length} Tautan Media
+                </Badge>
+              )}
               {isSupervisor && (
                 <Badge variant="default" size="sm">
                   <span className="inline-flex items-center gap-1">
@@ -207,126 +250,206 @@ export const MaterialDetailPage: React.FC = () => {
             <strong>Ringkasan Pertemuan:</strong> {material.summary}
           </div>
 
-          {/* Document Attachment Block (PPTX Slide Viewer / DOCX Page Viewer / PDF / Excel) */}
-          {material.fileAttachment && (
-            fileCategory === 'ppt' ? (
-              <div className="space-y-2.5">
-                <PptSlideViewer attachment={material.fileAttachment} />
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
-                  <span>
-                    Gunakan tombol <strong>Sebelumnya / Berikutnya</strong> atau panah keyboard (← / →) untuk berpindah slide.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleDownload}
-                    className="inline-flex items-center gap-1 text-slate-600 hover:text-[#142B50] hover:underline font-medium cursor-pointer"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>Unduh file asli ({material.fileAttachment.size})</span>
-                  </button>
-                </div>
-              </div>
-            ) : fileCategory === 'doc' ? (
-              <div className="space-y-2.5">
-                <DocxDocumentViewer attachment={material.fileAttachment} />
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
-                  <span>
-                    Gulir untuk membaca halaman dokumen, gunakan kontrol zoom, atau klik layar penuh.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleDownload}
-                    className="inline-flex items-center gap-1 text-slate-600 hover:text-[#142B50] hover:underline font-medium cursor-pointer"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>Unduh file asli ({material.fileAttachment.size})</span>
-                  </button>
-                </div>
-              </div>
-            ) : fileCategory === 'excel' ? (
-              <div className="space-y-2.5">
-                <ExcelSheetViewer attachment={material.fileAttachment} />
-                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
-                  <span>
-                    Pilih tab sheet di bawah, gunakan tombol <strong>Cari</strong> untuk menyorot sel, atau buka layar penuh.
-                  </span>
-                  <button
-                    type="button"
-                    onClick={handleDownload}
-                    className="inline-flex items-center gap-1 text-slate-600 hover:text-[#142B50] hover:underline font-medium cursor-pointer"
-                  >
-                    <Download className="w-3 h-3" />
-                    <span>Unduh file asli ({material.fileAttachment.size})</span>
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <div className="space-y-3">
-                <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div className="w-11 h-11 rounded-xl bg-[#EAF0F8] text-[#142B50] flex items-center justify-center shrink-0">
-                      <FileText className="w-5 h-5" aria-hidden="true" />
-                    </div>
-                    <div className="min-w-0">
-                      <p className="text-xs font-bold text-slate-900 truncate">
-                        {material.fileAttachment.name}
-                      </p>
-                      <p className="text-[11px] text-slate-500 mt-0.5 uppercase">
-                        {fileCategory || 'Dokumen'} • {material.fileAttachment.size}
-                      </p>
-                    </div>
+          {/* Multi-Document Section */}
+          {allAttachments.length > 0 && activeFile && (
+            <div className="space-y-3">
+              {/* Switcher Bar when there are 2+ documents */}
+              {allAttachments.length > 1 && (
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800">
+                      Dokumen Lampiran ({allAttachments.length} berkas)
+                    </span>
+                    <span className="text-[11px] text-slate-500">
+                      Pilih dokumen untuk pratinjau langsung
+                    </span>
                   </div>
-                  <div className="flex flex-wrap items-center gap-2 shrink-0">
-                    {fileCategory === 'pdf' && (
-                      <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setIsPreviewOpen(true)}
-                        leftIcon={<Eye className="w-3.5 h-3.5" />}
-                      >
-                        Pratinjau PDF
-                      </Button>
-                    )}
-                    <Button
-                      variant="primary"
-                      size="sm"
-                      onClick={handleDownload}
-                      leftIcon={<Download className="w-3.5 h-3.5" />}
-                    >
-                      Unduh
-                    </Button>
+                  <div className="flex items-center gap-2 overflow-x-auto pb-1">
+                    {allAttachments.map((att, idx) => {
+                      const ext = getFileExtension(att.name).toUpperCase() || 'FILE';
+                      const isActive = idx === activeFileIdx;
+                      return (
+                        <button
+                          key={`${att.storageKey || att.name}-${idx}`}
+                          type="button"
+                          onClick={() => setActiveFileIdx(idx)}
+                          className={cn(
+                            'shrink-0 inline-flex items-center gap-2 px-3 py-2 min-h-[44px] rounded-xl border text-left transition-colors cursor-pointer max-w-[260px]',
+                            isActive
+                              ? 'bg-[#142B50] text-white border-[#142B50] shadow-sm'
+                              : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-50'
+                          )}
+                        >
+                          {getAttachmentIcon(att)}
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold truncate">{att.name}</p>
+                            <p
+                              className={cn(
+                                'text-[10px]',
+                                isActive ? 'text-blue-200' : 'text-slate-400'
+                              )}
+                            >
+                              {ext} • {att.size}
+                            </p>
+                          </div>
+                        </button>
+                      );
+                    })}
                   </div>
                 </div>
+              )}
 
-                {/* Inline PDF Preview */}
-                {canInlinePdfPreview && (
-                  <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
-                    <div className="px-4 py-2 bg-slate-200/70 border-b border-slate-200 flex items-center justify-between text-[11px] text-slate-700 font-semibold">
-                      <span>Pratinjau Langsung Dokumen PDF</span>
-                      <a
-                        href={inlineFileUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="inline-flex items-center gap-1 text-[#142B50] hover:underline"
-                      >
-                        <span>Buka Layar Penuh</span>
-                        <ExternalLink className="w-3 h-3" />
-                      </a>
-                    </div>
-                    <iframe
-                      src={inlineFileUrl}
-                      title={material.fileAttachment.name}
-                      className="w-full h-[520px] bg-white"
-                    />
+              {/* Active Document Viewer */}
+              {activeFileCategory === 'ppt' ? (
+                <div className="space-y-2.5">
+                  <PptSlideViewer key={activeFile.storageKey || activeFile.name} attachment={activeFile} />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
+                    <span>
+                      Gunakan tombol <strong>Sebelumnya / Berikutnya</strong> atau panah keyboard (← / →) untuk berpindah slide.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(activeFile)}
+                      className="inline-flex items-center gap-1 text-slate-600 hover:text-[#142B50] hover:underline font-medium cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>Unduh file asli ({activeFile.size})</span>
+                    </button>
                   </div>
-                )}
-              </div>
-            )
+                </div>
+              ) : activeFileCategory === 'doc' ? (
+                <div className="space-y-2.5">
+                  <DocxDocumentViewer key={activeFile.storageKey || activeFile.name} attachment={activeFile} />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
+                    <span>
+                      Gulir untuk membaca halaman dokumen, gunakan kontrol zoom, atau klik layar penuh.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(activeFile)}
+                      className="inline-flex items-center gap-1 text-slate-600 hover:text-[#142B50] hover:underline font-medium cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>Unduh file asli ({activeFile.size})</span>
+                    </button>
+                  </div>
+                </div>
+              ) : activeFileCategory === 'excel' ? (
+                <div className="space-y-2.5">
+                  <ExcelSheetViewer key={activeFile.storageKey || activeFile.name} attachment={activeFile} />
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
+                    <span>
+                      Pilih tab sheet di bawah, gunakan tombol <strong>Cari</strong> untuk menyorot sel, atau buka layar penuh.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleDownload(activeFile)}
+                      className="inline-flex items-center gap-1 text-slate-600 hover:text-[#142B50] hover:underline font-medium cursor-pointer"
+                    >
+                      <Download className="w-3 h-3" />
+                      <span>Unduh file asli ({activeFile.size})</span>
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="space-y-3">
+                  <div className="p-4 rounded-xl border border-slate-200 bg-slate-50 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-11 h-11 rounded-xl bg-[#EAF0F8] text-[#142B50] flex items-center justify-center shrink-0">
+                        <FileText className="w-5 h-5" aria-hidden="true" />
+                      </div>
+                      <div className="min-w-0">
+                        <p className="text-xs font-bold text-slate-900 truncate">
+                          {activeFile.name}
+                        </p>
+                        <p className="text-[11px] text-slate-500 mt-0.5 uppercase">
+                          {activeFileCategory || 'Dokumen'} • {activeFile.size}
+                        </p>
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2 shrink-0">
+                      {activeFileCategory === 'pdf' && (
+                        <Button
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setPreviewAttachment(activeFile)}
+                          leftIcon={<Eye className="w-3.5 h-3.5" />}
+                        >
+                          Pratinjau PDF
+                        </Button>
+                      )}
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => handleDownload(activeFile)}
+                        leftIcon={<Download className="w-3.5 h-3.5" />}
+                      >
+                        Unduh
+                      </Button>
+                    </div>
+                  </div>
+
+                  {/* Inline PDF Preview */}
+                  {canInlinePdfPreview && (
+                    <div className="rounded-xl overflow-hidden border border-slate-200 bg-slate-100">
+                      <div className="px-4 py-2 bg-slate-200/70 border-b border-slate-200 flex items-center justify-between text-[11px] text-slate-700 font-semibold">
+                        <span>Pratinjau Langsung Dokumen PDF</span>
+                        <a
+                          href={inlineFileUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="inline-flex items-center gap-1 text-[#142B50] hover:underline"
+                        >
+                          <span>Buka Layar Penuh</span>
+                          <ExternalLink className="w-3 h-3" />
+                        </a>
+                      </div>
+                      <iframe
+                        src={inlineFileUrl}
+                        title={activeFile.name}
+                        className="w-full h-[520px] bg-white"
+                      />
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
           )}
 
-          {/* Embedded Video (YouTube / Google Drive) or External Article */}
-          {mediaLink && (
-            <MediaEmbed url={mediaLink} title={material.title} />
+          {/* Embedded Videos (YouTube / Google Drive) & External Articles */}
+          {allLinks.length > 0 && (
+            <div className="space-y-4">
+              {allLinks.length > 1 && (
+                <div className="flex items-center gap-2 text-xs font-bold text-slate-800">
+                  <Video className="w-4 h-4 text-[#142B50]" aria-hidden="true" />
+                  <span>Media Tautan ({allLinks.length} tautan)</span>
+                </div>
+              )}
+              {allLinks.map((linkItem, idx) => {
+                const parsed = parseMediaUrl(linkItem.url);
+                const heading =
+                  linkItem.title ||
+                  (allLinks.length > 1
+                    ? `${parsed.label} #${idx + 1}`
+                    : material.title);
+
+                return (
+                  <div key={linkItem.id} className="space-y-1.5">
+                    {allLinks.length > 1 && (
+                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-700">
+                        {parsed.kind === 'youtube' || parsed.kind === 'gdrive' ? (
+                          <Video className="w-3.5 h-3.5 text-[#142B50]" aria-hidden="true" />
+                        ) : (
+                          <Globe className="w-3.5 h-3.5 text-slate-500" aria-hidden="true" />
+                        )}
+                        <span>{heading}</span>
+                      </div>
+                    )}
+                    <MediaEmbed url={linkItem.url} title={heading} />
+                  </div>
+                );
+              })}
+            </div>
           )}
 
           {/* Text Content */}
@@ -397,12 +520,12 @@ export const MaterialDetailPage: React.FC = () => {
         </div>
       </div>
 
-      {/* PDF Preview Modal */}
+      {/* Document Preview Modal */}
       <FilePreviewModal
-        isOpen={isPreviewOpen}
-        onClose={() => setIsPreviewOpen(false)}
-        attachment={material.fileAttachment || null}
-        title={`Pratinjau Dokumen: ${material.fileAttachment?.name || ''}`}
+        isOpen={!!previewAttachment}
+        onClose={() => setPreviewAttachment(null)}
+        attachment={previewAttachment}
+        title={`Pratinjau Dokumen: ${previewAttachment?.name || ''}`}
       />
 
       {/* Teacher Edit Material Modal */}

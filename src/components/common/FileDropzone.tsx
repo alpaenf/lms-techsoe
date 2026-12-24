@@ -5,7 +5,9 @@ import { cn } from '../../utils/cn';
 interface FileDropzoneProps {
   id: string;
   accept: string;
-  onFileSelect: (file: File) => void;
+  onFileSelect?: (file: File) => void;
+  onFilesSelect?: (files: File[]) => void;
+  multiple?: boolean;
   disabled?: boolean;
   isUploading?: boolean;
   uploadingText?: string;
@@ -19,6 +21,8 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
   id,
   accept,
   onFileSelect,
+  onFilesSelect,
+  multiple = false,
   disabled = false,
   isUploading = false,
   uploadingText = 'Menyimpan berkas...',
@@ -58,6 +62,18 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
     }
   };
 
+  const emitFiles = (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0) return;
+    const files = Array.from(fileList);
+    if (multiple && onFilesSelect) {
+      onFilesSelect(files);
+    } else if (onFilesSelect) {
+      onFilesSelect([files[0]]);
+    } else if (onFileSelect) {
+      onFileSelect(files[0]);
+    }
+  };
+
   const handleDrop = (e: React.DragEvent<HTMLDivElement>) => {
     e.preventDefault();
     e.stopPropagation();
@@ -65,17 +81,11 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
     setIsDragging(false);
     if (disabled || isUploading) return;
 
-    const droppedFile = e.dataTransfer.files?.[0];
-    if (droppedFile) {
-      onFileSelect(droppedFile);
-    }
+    emitFiles(e.dataTransfer.files);
   };
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (file) {
-      onFileSelect(file);
-    }
+    emitFiles(e.target.files);
     e.target.value = '';
   };
 
@@ -119,6 +129,7 @@ export const FileDropzone: React.FC<FileDropzoneProps> = ({
         id={id}
         type="file"
         accept={accept}
+        multiple={multiple}
         onChange={handleInputChange}
         disabled={disabled || isUploading}
         className="sr-only"

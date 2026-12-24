@@ -69,6 +69,12 @@ export interface FileAttachment {
   storageKey?: string;
 }
 
+export interface MaterialLinkItem {
+  id: string;
+  url: string;
+  title?: string;
+}
+
 export interface LearningMaterial {
   id: string;
   subjectId: string;
@@ -78,13 +84,15 @@ export interface LearningMaterial {
   chapter: string;
   meetingNumber: number;
   type: 'pdf' | 'video' | 'article' | 'presentation';
-  materialCategory?: 'document' | 'link' | 'text';
+  materialCategory?: 'document' | 'link' | 'text' | 'mixed';
   summary: string;
   content: string;
   fileUrl?: string;
   fileAttachment?: FileAttachment;
+  fileAttachments?: FileAttachment[];
   videoUrl?: string;
   externalUrl?: string;
+  mediaLinks?: MaterialLinkItem[];
   durationMinutes: number;
   publishedAt: string;
   isCompletedByStudent?: boolean;

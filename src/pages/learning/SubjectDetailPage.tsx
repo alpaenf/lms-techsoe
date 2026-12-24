@@ -232,9 +232,20 @@ export const SubjectDetailPage: React.FC = () => {
                 </p>
               ) : (
                 subjectMaterials.map((mat) => {
-                  const isDoc = mat.materialCategory === 'document' || !!mat.fileAttachment || mat.type === 'pdf' || mat.type === 'presentation';
-                  const isVideo = mat.type === 'video' || (!!mat.videoUrl && mat.videoUrl.includes('embed'));
-                  const isLink = mat.materialCategory === 'link' || !!mat.externalUrl;
+                  const docCount = mat.fileAttachments?.length || (mat.fileAttachment ? 1 : 0);
+                  const linkCount = mat.mediaLinks?.length || (mat.externalUrl || mat.videoUrl ? 1 : 0);
+                  const isDoc =
+                    docCount > 0 ||
+                    mat.materialCategory === 'document' ||
+                    mat.type === 'pdf' ||
+                    mat.type === 'presentation';
+                  const hasVideoLink =
+                    mat.type === 'video' ||
+                    (!!mat.videoUrl && mat.videoUrl.includes('embed')) ||
+                    (mat.mediaLinks || []).some(
+                      (l) => /youtube\.com|youtu\.be|drive\.google\.com/i.test(l.url)
+                    );
+                  const isLink = linkCount > 0 || mat.materialCategory === 'link';
 
                   return (
                     <div
@@ -252,21 +263,21 @@ export const SubjectDetailPage: React.FC = () => {
                             {isDoc && (
                               <Badge variant="default" size="sm">
                                 <span className="inline-flex items-center gap-1">
-                                  <FileText className="w-3 h-3" /> Dokumen
+                                  <FileText className="w-3 h-3" /> {docCount > 1 ? `${docCount} Dokumen` : 'Dokumen'}
                                 </span>
                               </Badge>
                             )}
-                            {isVideo && (
+                            {hasVideoLink && (
                               <Badge variant="primary" size="sm">
                                 <span className="inline-flex items-center gap-1">
-                                  <Video className="w-3 h-3" /> Video
+                                  <Video className="w-3 h-3" /> {linkCount > 1 ? `${linkCount} Media` : 'Video'}
                                 </span>
                               </Badge>
                             )}
-                            {!isVideo && isLink && (
+                            {!hasVideoLink && isLink && (
                               <Badge variant="default" size="sm">
                                 <span className="inline-flex items-center gap-1">
-                                  <Globe className="w-3 h-3" /> Tautan
+                                  <Globe className="w-3 h-3" /> {linkCount > 1 ? `${linkCount} Tautan` : 'Tautan'}
                                 </span>
                               </Badge>
                             )}
