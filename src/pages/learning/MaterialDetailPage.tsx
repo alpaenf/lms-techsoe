@@ -21,6 +21,7 @@ import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { MediaEmbed } from '../../components/common/MediaEmbed';
 import { FilePreviewModal } from '../../components/common/FilePreviewModal';
 import { PptSlideViewer } from '../../components/common/PptSlideViewer';
+import { DocxDocumentViewer } from '../../components/common/DocxDocumentViewer';
 import { MaterialFormModal } from '../../components/learning/MaterialFormModal';
 import { getFileCategory, isSafeExternalUrl } from '../../utils/media';
 import { getUploadedFileUrl, triggerAttachmentDownload } from '../../utils/fileStorage';
@@ -205,7 +206,7 @@ export const MaterialDetailPage: React.FC = () => {
             <strong>Ringkasan Pertemuan:</strong> {material.summary}
           </div>
 
-          {/* Document Attachment Block (PPTX Slide Viewer / PDF / DOC / Excel) */}
+          {/* Document Attachment Block (PPTX Slide Viewer / DOCX Page Viewer / PDF / Excel) */}
           {material.fileAttachment && (
             fileCategory === 'ppt' ? (
               <div className="space-y-2.5">
@@ -213,6 +214,23 @@ export const MaterialDetailPage: React.FC = () => {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
                   <span>
                     Gunakan tombol <strong>Sebelumnya / Berikutnya</strong> atau panah keyboard (← / →) untuk berpindah slide.
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleDownload}
+                    className="inline-flex items-center gap-1 text-slate-600 hover:text-[#142B50] hover:underline font-medium cursor-pointer"
+                  >
+                    <Download className="w-3 h-3" />
+                    <span>Unduh file asli ({material.fileAttachment.size})</span>
+                  </button>
+                </div>
+              </div>
+            ) : fileCategory === 'doc' ? (
+              <div className="space-y-2.5">
+                <DocxDocumentViewer attachment={material.fileAttachment} />
+                <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 px-1">
+                  <span>
+                    Gulir untuk membaca halaman dokumen, gunakan kontrol zoom, atau klik layar penuh.
                   </span>
                   <button
                     type="button"
