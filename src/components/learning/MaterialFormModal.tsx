@@ -121,7 +121,7 @@ export const MaterialFormModal: React.FC<MaterialFormModalProps> = ({
     if (!title.trim()) return;
 
     if (category === 'document' && !fileAttachment) {
-      setUploadError('Silakan unggah berkas dokumen (.pdf, .doc, .docx, .ppt, .pptx) maksimal 10MB.');
+      setUploadError('Silakan unggah berkas dokumen (.pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx) maksimal 10MB.');
       return;
     }
 
@@ -253,7 +253,7 @@ export const MaterialFormModal: React.FC<MaterialFormModalProps> = ({
           </span>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
             {[
-              { id: 'document' as const, label: 'Dokumen/File', sub: 'PDF, DOC, DOCX, PPT, PPTX', icon: <FileText className="w-4 h-4" /> },
+              { id: 'document' as const, label: 'Dokumen/File', sub: 'PDF, Word, PPT, Excel', icon: <FileText className="w-4 h-4" /> },
               { id: 'link' as const, label: 'Tautan Video/Artikel', sub: 'YouTube, GDrive, Artikel', icon: <LinkIcon className="w-4 h-4" /> },
               { id: 'text' as const, label: 'Teks', sub: 'Penjelasan langsung', icon: <AlignLeft className="w-4 h-4" /> },
             ].map((opt) => (
@@ -285,7 +285,7 @@ export const MaterialFormModal: React.FC<MaterialFormModalProps> = ({
         {category === 'document' && (
           <div className="space-y-2">
             <label htmlFor="mat-file-input" className="block text-xs font-semibold text-slate-700">
-              Unggah Berkas Materi (.pdf, .doc, .docx, .ppt, .pptx, maksimal {MAX_UPLOAD_SIZE_MB}MB)
+              Unggah Berkas Materi (.pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx, maksimal {MAX_UPLOAD_SIZE_MB}MB)
             </label>
             <div className="p-4 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 text-center space-y-2">
               <Upload className="w-7 h-7 text-slate-400 mx-auto" aria-hidden="true" />
@@ -296,12 +296,12 @@ export const MaterialFormModal: React.FC<MaterialFormModalProps> = ({
                 >
                   Pilih file dari perangkat
                 </label>
-                <span className="text-slate-500"> (.pdf, .doc, .docx, .ppt, .pptx maks. 10MB)</span>
+                <span className="text-slate-500"> (.pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx maks. 10MB)</span>
               </div>
               <input
                 id="mat-file-input"
                 type="file"
-                accept=".pdf,.doc,.docx,.ppt,.pptx"
+                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
                 onChange={handleFileChange}
                 className="sr-only"
               />

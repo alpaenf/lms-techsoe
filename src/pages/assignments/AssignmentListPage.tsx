@@ -13,13 +13,23 @@ import {
   Upload,
   Video,
   Layers,
+  FileText,
+  X,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { Assignment } from '../../types';
+import { Assignment, FileAttachment } from '../../types';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
+import { MediaEmbed } from '../../components/common/MediaEmbed';
+import {
+  DOCUMENT_EXTENSIONS,
+  MAX_UPLOAD_SIZE_MB,
+  parseMediaUrl,
+  validateFileUpload,
+} from '../../utils/media';
+import { saveUploadedFile } from '../../utils/fileStorage';
 
 export const AssignmentListPage: React.FC = () => {
   const navigate = useNavigate();
@@ -36,6 +46,11 @@ export const AssignmentListPage: React.FC = () => {
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('2026-11-30T23:59');
   const [submissionType, setSubmissionType] = useState<'file' | 'video' | 'both'>('both');
+  const [attachments, setAttachments] = useState<FileAttachment[]>([]);
+  const [videoUrlInput, setVideoUrlInput] = useState('');
+  const [uploadError, setUploadError] = useState('');
+  const [videoError, setVideoError] = useState('');
+  const [isUploading, setIsUploading] = useState(false);
 
   const isSupervisor = currentUser.role === 'admin' || currentUser.role === 'kepala';
 
@@ -50,9 +65,46 @@ export const AssignmentListPage: React.FC = () => {
     setTimeout(() => setToastMsg(null), 3000);
   };
 
+  const handleAssignmentFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setUploadError('');
+    const validation = validateFileUpload(file, DOCUMENT_EXTENSIONS, MAX_UPLOAD_SIZE_MB);
+    if (!validation.valid) {
+      setUploadError(validation.error || 'Format dokumen tidak valid.');
+      e.target.value = '';
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const saved = await saveUploadedFile(file, 'assignments');
+      setAttachments((prev) => [...prev, saved]);
+    } catch {
+      setUploadError('Gagal menyimpan dokumen soal. Silakan coba lagi.');
+    } finally {
+      setIsUploading(false);
+      e.target.value = '';
+    }
+  };
+
   const handleCreateAssignment = (e: React.FormEvent) => {
     e.preventDefault();
     if (!title || !description) return;
+
+    setUploadError('');
+    setVideoError('');
+
+    let cleanedVideoUrl: string | undefined = undefined;
+    if (videoUrlInput.trim()) {
+      const parsed = parseMediaUrl(videoUrlInput);
+      if (parsed.kind !== 'youtube' && parsed.kind !== 'gdrive') {
+        setVideoError('Masukkan tautan video YouTube atau Google Drive yang valid.');
+        return;
+      }
+      cleanedVideoUrl = parsed.externalUrl;
+    }
 
     const subj = subjects.find((s) => s.id === subjectId) || subjects[0];
     const instructions = [
@@ -77,12 +129,16 @@ export const AssignmentListPage: React.FC = () => {
       dueDate: new Date(dueDate).toISOString(),
       maxScore: 100,
       submissionType,
+      attachments: attachments.length > 0 ? attachments : undefined,
+      videoUrl: cleanedVideoUrl,
       status: 'published',
     });
 
     setTitle('');
     setDescription('');
     setSubmissionType('both');
+    setAttachments([]);
+    setVideoUrlInput('');
     setIsAddModalOpen(false);
     triggerToast(`Tugas baru "${title}" berhasil dipublikasikan ke rombel.`);
   };
@@ -345,13 +401,104 @@ export const AssignmentListPage: React.FC = () => {
               Deskripsi & Instruksi Pengerjaan
             </label>
             <textarea
-              rows={4}
+              rows={3}
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Tuliskan petunjuk pengerjaan dan kriteria penilaian..."
               required
               className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#142B50] focus:outline-none"
             />
+          </div>
+
+          {/* Lampiran Dokumen Soal dari Guru (Opsional) */}
+          <div className="space-y-2">
+            <label htmlFor="asg-doc-input" className="block text-xs font-semibold text-slate-700">
+              Lampiran Dokumen Soal / Lembar Kerja (Opsional: .pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx, maks. {MAX_UPLOAD_SIZE_MB}MB)
+            </label>
+            <div className="p-4 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/70 text-center space-y-1">
+              <Upload className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
+              <div className="text-xs text-slate-600">
+                <label
+                  htmlFor="asg-doc-input"
+                  className="font-bold text-[#142B50] hover:underline cursor-pointer"
+                >
+                  Pilih file dokumen soal
+                </label>
+                <span className="text-slate-500"> (bisa lebih dari satu file)</span>
+              </div>
+              <input
+                id="asg-doc-input"
+                type="file"
+                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+                onChange={handleAssignmentFileChange}
+                className="sr-only"
+              />
+              {isUploading && (
+                <p className="text-[11px] text-slate-500">Menyimpan berkas...</p>
+              )}
+            </div>
+
+            {attachments.length > 0 && (
+              <div className="space-y-1.5">
+                {attachments.map((att, idx) => (
+                  <div
+                    key={att.storageKey || idx}
+                    className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
+                      <span className="font-semibold text-emerald-900 truncate">{att.name}</span>
+                      <span className="text-emerald-700 shrink-0">({att.size})</span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                      className="text-emerald-700 hover:text-red-600 p-1 rounded cursor-pointer"
+                      aria-label={`Hapus lampiran ${att.name}`}
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {uploadError && (
+              <p className="text-xs text-red-600 font-medium flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{uploadError}</span>
+              </p>
+            )}
+          </div>
+
+          {/* Tautan Video Soal / Petunjuk dari Guru (Opsional) */}
+          <div className="space-y-2">
+            <label htmlFor="asg-video-url" className="block text-xs font-semibold text-slate-700">
+              Tautan Video Soal / Penjelasan (Opsional: YouTube atau Google Drive)
+            </label>
+            <div className="relative">
+              <Video className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" aria-hidden="true" />
+              <input
+                id="asg-video-url"
+                type="url"
+                value={videoUrlInput}
+                onChange={(e) => {
+                  setVideoUrlInput(e.target.value);
+                  setVideoError('');
+                }}
+                placeholder="https://www.youtube.com/watch?v=... atau https://drive.google.com/file/d/.../view"
+                className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#142B50]"
+              />
+            </div>
+            {videoError && (
+              <p className="text-xs text-red-600 font-medium flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{videoError}</span>
+              </p>
+            )}
+            {videoUrlInput.trim() && (
+              <MediaEmbed url={videoUrlInput} title={title || 'Pratinjau Video Soal'} compact />
+            )}
           </div>
 
           <div className="flex justify-end gap-2.5 pt-4 border-t border-slate-100">
@@ -363,7 +510,7 @@ export const AssignmentListPage: React.FC = () => {
             >
               Batal
             </Button>
-            <Button type="submit" variant="primary" size="sm">
+            <Button type="submit" variant="primary" size="sm" disabled={isUploading}>
               Publikasikan Tugas
             </Button>
           </div>

@@ -38,7 +38,7 @@ function sanitizeFileName(name: string): string {
  */
 export async function saveUploadedFile(
   file: File,
-  folder: 'materials' | 'submissions' | 'question-bank' | 'leave-letters'
+  folder: 'materials' | 'assignments' | 'submissions' | 'question-bank' | 'leave-letters'
 ): Promise<FileAttachment> {
   const safeName = sanitizeFileName(file.name);
   const storageKey = `${folder}/${Date.now()}_${Math.random().toString(36).slice(2, 8)}_${safeName}`;

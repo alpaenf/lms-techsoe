@@ -26,12 +26,14 @@ import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
+import { MediaEmbed } from '../../components/common/MediaEmbed';
 
 export const ExamListPage: React.FC = () => {
   const navigate = useNavigate();
   const {
     exams,
     examAttempts,
+    questionBank,
     users,
     classes,
     subjects,
@@ -132,7 +134,7 @@ export const ExamListPage: React.FC = () => {
 
     const selectedSubj = subjects.find((s) => s.id === newSubjectId) || subjects[0];
     const selectedCls = classes.find((c) => c.id === newClassId) || classes[0];
-    const baseQuestions = exams[0]?.questions || [];
+    const baseQuestions = questionBank.length > 0 ? questionBank : exams[0]?.questions || [];
     const prefix = (selectedSubj?.name || 'CBT').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase();
     const randomNum = Math.floor(1000 + Math.random() * 9000);
 
@@ -790,6 +792,16 @@ export const ExamListPage: React.FC = () => {
                 <p className="text-xs sm:text-sm text-slate-900 font-medium leading-relaxed">
                   {q.questionText}
                 </p>
+                {q.documentAttachment && (
+                  <div className="px-3 py-2 rounded-lg bg-white border border-slate-200 text-xs flex items-center gap-2 text-slate-700">
+                    <FileText className="w-4 h-4 text-[#142B50] shrink-0" />
+                    <span className="font-semibold truncate">{q.documentAttachment.name}</span>
+                    <span className="text-slate-400 shrink-0">({q.documentAttachment.size})</span>
+                  </div>
+                )}
+                {q.videoUrl && (
+                  <MediaEmbed url={q.videoUrl} title={`Video Soal #${idx + 1}`} compact />
+                )}
                 <div className="space-y-1">
                   {q.options?.map((opt) => (
                     <div

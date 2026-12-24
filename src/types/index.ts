@@ -134,6 +134,7 @@ export interface Assignment {
   maxScore: number;
   submissionType?: 'file' | 'video' | 'both';
   attachments?: FileAttachment[];
+  videoUrl?: string;
   status: 'published' | 'draft';
 }
 
@@ -163,6 +164,8 @@ export interface CBTQuestion {
   imageUrl?: string;
   imageStorageKey?: string;
   imageName?: string;
+  documentAttachment?: FileAttachment;
+  videoUrl?: string;
   options?: { key: string; text: string }[];
   correctAnswer: string;
   explanation: string;

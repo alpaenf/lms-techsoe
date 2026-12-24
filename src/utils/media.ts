@@ -7,8 +7,8 @@ export interface ParsedMediaUrl {
   label: string;
 }
 
-export const DOCUMENT_EXTENSIONS = ['pdf', 'doc', 'docx', 'ppt', 'pptx'];
-export const SUBMISSION_FILE_EXTENSIONS = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'jpg', 'jpeg', 'png'];
+export const DOCUMENT_EXTENSIONS = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'];
+export const SUBMISSION_FILE_EXTENSIONS = ['pdf', 'doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx', 'jpg', 'jpeg', 'png'];
 export const IMAGE_EXTENSIONS = ['jpg', 'jpeg', 'png', 'webp'];
 export const LEAVE_LETTER_EXTENSIONS = ['jpg', 'jpeg', 'png', 'pdf'];
 export const MAX_UPLOAD_SIZE_MB = 10;
@@ -135,7 +135,7 @@ export function getFileExtension(fileName?: string): string {
   return parts.length > 1 ? parts[parts.length - 1] : '';
 }
 
-export function getFileCategory(fileName?: string, mimeType?: string): 'pdf' | 'image' | 'doc' | 'ppt' | 'other' {
+export function getFileCategory(fileName?: string, mimeType?: string): 'pdf' | 'image' | 'doc' | 'ppt' | 'excel' | 'other' {
   const ext = getFileExtension(fileName);
   const mime = (mimeType || '').toLowerCase();
 
@@ -143,6 +143,7 @@ export function getFileCategory(fileName?: string, mimeType?: string): 'pdf' | '
   if (['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext) || mime.startsWith('image/')) return 'image';
   if (['doc', 'docx'].includes(ext) || mime.includes('word')) return 'doc';
   if (['ppt', 'pptx'].includes(ext) || mime.includes('presentation') || mime.includes('powerpoint')) return 'ppt';
+  if (['xls', 'xlsx'].includes(ext) || mime.includes('excel') || mime.includes('spreadsheet')) return 'excel';
   return 'other';
 }
 

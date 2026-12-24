@@ -11,12 +11,17 @@ import {
   Save,
   Lock,
   ArrowLeft,
+  FileText,
+  Eye,
+  Download,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
-import { getUploadedFileUrl } from '../../utils/fileStorage';
+import { MediaEmbed } from '../../components/common/MediaEmbed';
+import { FilePreviewModal } from '../../components/common/FilePreviewModal';
+import { getUploadedFileUrl, triggerAttachmentDownload } from '../../utils/fileStorage';
 
 export const CBTExamPage: React.FC = () => {
   const { examId } = useParams<{ examId: string }>();
@@ -38,6 +43,7 @@ export const CBTExamPage: React.FC = () => {
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [autosaveIndicator, setAutosaveIndicator] = useState(false);
   const [questionImageUrl, setQuestionImageUrl] = useState('');
+  const [showDocPreview, setShowDocPreview] = useState(false);
 
   // Countdown timer effect (only runs for active student exam session)
   useEffect(() => {
@@ -279,7 +285,7 @@ export const CBTExamPage: React.FC = () => {
               </span>
             </div>
 
-            {/* Question Text */}
+            {/* Question Text & Optional Media Stimulus */}
             <div className="text-sm sm:text-base text-slate-800 font-medium leading-relaxed mb-6 space-y-4">
               <p>{currentQuestion.questionText}</p>
               {questionImageUrl && (
@@ -287,6 +293,44 @@ export const CBTExamPage: React.FC = () => {
                   src={questionImageUrl}
                   alt={currentQuestion.imageName || `Gambar soal ${currentIndex + 1}`}
                   className="max-h-72 w-auto max-w-full rounded-xl border border-slate-200 object-contain bg-slate-50"
+                />
+              )}
+              {currentQuestion.documentAttachment && (
+                <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs font-normal">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText className="w-4 h-4 text-[#142B50] shrink-0" />
+                    <span className="font-semibold text-slate-900 truncate">
+                      {currentQuestion.documentAttachment.name}
+                    </span>
+                    <span className="text-slate-500 shrink-0">
+                      ({currentQuestion.documentAttachment.size})
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-2 shrink-0">
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => setShowDocPreview(true)}
+                      leftIcon={<Eye className="w-3.5 h-3.5" />}
+                    >
+                      Pratinjau
+                    </Button>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      onClick={() => triggerAttachmentDownload(currentQuestion.documentAttachment)}
+                      leftIcon={<Download className="w-3.5 h-3.5" />}
+                    >
+                      Unduh
+                    </Button>
+                  </div>
+                </div>
+              )}
+              {currentQuestion.videoUrl && (
+                <MediaEmbed
+                  url={currentQuestion.videoUrl}
+                  title={`Video Stimulus Soal ${currentIndex + 1}`}
+                  compact
                 />
               )}
             </div>
@@ -473,6 +517,12 @@ export const CBTExamPage: React.FC = () => {
           </p>
         </div>
       </Modal>
+
+      <FilePreviewModal
+        isOpen={showDocPreview}
+        onClose={() => setShowDocPreview(false)}
+        attachment={currentQuestion.documentAttachment || null}
+      />
     </div>
   );
 };

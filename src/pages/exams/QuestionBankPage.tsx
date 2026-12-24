@@ -9,15 +9,27 @@ import {
   Upload,
   AlertCircle,
   X,
+  FileText,
+  Video,
+  Eye,
+  Download,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { CBTQuestion } from '../../types';
+import { CBTQuestion, FileAttachment } from '../../types';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
-import { IMAGE_EXTENSIONS, MAX_UPLOAD_SIZE_MB, validateFileUpload } from '../../utils/media';
-import { getUploadedFileUrl, saveUploadedFile } from '../../utils/fileStorage';
+import { MediaEmbed } from '../../components/common/MediaEmbed';
+import { FilePreviewModal } from '../../components/common/FilePreviewModal';
+import {
+  DOCUMENT_EXTENSIONS,
+  IMAGE_EXTENSIONS,
+  MAX_UPLOAD_SIZE_MB,
+  parseMediaUrl,
+  validateFileUpload,
+} from '../../utils/media';
+import { getUploadedFileUrl, saveUploadedFile, triggerAttachmentDownload } from '../../utils/fileStorage';
 
 const QuestionImagePreview: React.FC<{
   storageKey?: string;
@@ -72,8 +84,13 @@ export const QuestionBankPage: React.FC = () => {
   const [imageUrl, setImageUrl] = useState<string | undefined>(undefined);
   const [imageStorageKey, setImageStorageKey] = useState<string | undefined>(undefined);
   const [imageName, setImageName] = useState<string | undefined>(undefined);
+  const [documentAttachment, setDocumentAttachment] = useState<FileAttachment | undefined>(undefined);
+  const [videoUrl, setVideoUrl] = useState('');
+  const [docUploadError, setDocUploadError] = useState('');
+  const [videoError, setVideoError] = useState('');
   const [uploadError, setUploadError] = useState('');
   const [isUploading, setIsUploading] = useState(false);
+  const [previewDoc, setPreviewDoc] = useState<FileAttachment | null>(null);
 
   const triggerToast = (msg: string) => {
     setToastMsg(msg);
@@ -92,6 +109,10 @@ export const QuestionBankPage: React.FC = () => {
     setImageUrl(undefined);
     setImageStorageKey(undefined);
     setImageName(undefined);
+    setDocumentAttachment(undefined);
+    setVideoUrl('');
+    setDocUploadError('');
+    setVideoError('');
     setUploadError('');
   };
 
@@ -114,6 +135,10 @@ export const QuestionBankPage: React.FC = () => {
     setImageUrl(q.imageUrl);
     setImageStorageKey(q.imageStorageKey);
     setImageName(q.imageName);
+    setDocumentAttachment(q.documentAttachment);
+    setVideoUrl(q.videoUrl || '');
+    setDocUploadError('');
+    setVideoError('');
     setUploadError('');
     setIsModalOpen(true);
   };
@@ -143,9 +168,43 @@ export const QuestionBankPage: React.FC = () => {
     }
   };
 
+  const handleDocUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setDocUploadError('');
+    const validation = validateFileUpload(file, DOCUMENT_EXTENSIONS, MAX_UPLOAD_SIZE_MB);
+    if (!validation.valid) {
+      setDocUploadError(validation.error || 'Format dokumen tidak didukung.');
+      e.target.value = '';
+      return;
+    }
+
+    setIsUploading(true);
+    try {
+      const saved = await saveUploadedFile(file, 'question-bank');
+      setDocumentAttachment(saved);
+    } catch {
+      setDocUploadError('Gagal menyimpan dokumen soal. Silakan coba lagi.');
+    } finally {
+      setIsUploading(false);
+    }
+  };
+
   const handleSaveQuestion = (e: React.FormEvent) => {
     e.preventDefault();
     if (!questionText.trim() || !optA.trim() || !optB.trim()) return;
+
+    setVideoError('');
+    let cleanedVideoUrl: string | undefined = undefined;
+    if (videoUrl.trim()) {
+      const parsed = parseMediaUrl(videoUrl);
+      if (parsed.kind !== 'youtube' && parsed.kind !== 'gdrive') {
+        setVideoError('Masukkan tautan video YouTube atau Google Drive yang valid.');
+        return;
+      }
+      cleanedVideoUrl = parsed.externalUrl;
+    }
 
     const payload: Omit<CBTQuestion, 'id'> = {
       number: editingQuestion ? editingQuestion.number : questionBank.length + 1,
@@ -154,6 +213,8 @@ export const QuestionBankPage: React.FC = () => {
       imageUrl,
       imageStorageKey,
       imageName,
+      documentAttachment,
+      videoUrl: cleanedVideoUrl,
       options: [
         { key: 'A', text: optA.trim() },
         { key: 'B', text: optB.trim() },
@@ -260,6 +321,20 @@ export const QuestionBankPage: React.FC = () => {
                     </span>
                   </Badge>
                 )}
+                {q.documentAttachment && (
+                  <Badge variant="default" size="sm">
+                    <span className="inline-flex items-center gap-1">
+                      <FileText className="w-3 h-3" /> Dokumen
+                    </span>
+                  </Badge>
+                )}
+                {q.videoUrl && (
+                  <Badge variant="primary" size="sm">
+                    <span className="inline-flex items-center gap-1">
+                      <Video className="w-3 h-3" /> Video
+                    </span>
+                  </Badge>
+                )}
               </div>
               <div className="flex items-center gap-1">
                 <button
@@ -293,6 +368,41 @@ export const QuestionBankPage: React.FC = () => {
                 imageUrl={q.imageUrl}
                 alt={q.imageName || `Gambar soal ${idx + 1}`}
               />
+            )}
+
+            {q.documentAttachment && (
+              <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-[#142B50] shrink-0" />
+                  <span className="font-semibold text-slate-900 truncate">{q.documentAttachment.name}</span>
+                  <span className="text-slate-500 shrink-0">({q.documentAttachment.size})</span>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setPreviewDoc(q.documentAttachment || null)}
+                    leftIcon={<Eye className="w-3.5 h-3.5" />}
+                  >
+                    Pratinjau
+                  </Button>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={async () => {
+                      const ok = await triggerAttachmentDownload(q.documentAttachment);
+                      if (!ok) triggerToast('Data contoh tidak dapat diunduh. Unggah file asli.');
+                    }}
+                    leftIcon={<Download className="w-3.5 h-3.5" />}
+                  >
+                    Unduh
+                  </Button>
+                </div>
+              </div>
+            )}
+
+            {q.videoUrl && (
+              <MediaEmbed url={q.videoUrl} title={`Video Soal #${idx + 1}`} compact />
             )}
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
@@ -329,8 +439,8 @@ export const QuestionBankPage: React.FC = () => {
           setEditingQuestion(null);
         }}
         title={editingQuestion ? 'Edit Butir Soal' : 'Tambah Butir Soal ke Bank Soal'}
-        description="Lengkapi stimulus pertanyaan, gambar pendukung opsional, opsi jawaban, dan pembahasan."
-        maxWidth="lg"
+        description="Lengkapi stimulus pertanyaan, gambar/dokumen/video opsional, opsi jawaban, dan pembahasan."
+        maxWidth="2xl"
       >
         <form onSubmit={handleSaveQuestion} className="space-y-4">
           <div>
@@ -411,6 +521,83 @@ export const QuestionBankPage: React.FC = () => {
                 <AlertCircle className="w-4 h-4 shrink-0" />
                 <span>{uploadError}</span>
               </p>
+            )}
+          </div>
+
+          {/* Optional Document Upload */}
+          <div className="space-y-2">
+            <label htmlFor="qb-doc-input" className="block text-xs font-semibold text-slate-700">
+              Dokumen Pendukung Soal (Opsional: .pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx, maks. {MAX_UPLOAD_SIZE_MB}MB)
+            </label>
+            {documentAttachment ? (
+              <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span className="font-semibold text-emerald-900 truncate">{documentAttachment.name}</span>
+                  <span className="text-emerald-700 shrink-0">({documentAttachment.size})</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setDocumentAttachment(undefined)}
+                  className="text-emerald-700 hover:text-red-600 p-1 rounded cursor-pointer"
+                  aria-label="Hapus dokumen soal"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ) : (
+              <div className="p-3.5 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50/70 text-center space-y-1">
+                <FileText className="w-5 h-5 text-slate-400 mx-auto" aria-hidden="true" />
+                <div className="text-xs text-slate-600">
+                  <label htmlFor="qb-doc-input" className="font-bold text-[#142B50] hover:underline cursor-pointer">
+                    Pilih dokumen soal
+                  </label>
+                  <span className="text-slate-500"> (.pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx)</span>
+                </div>
+              </div>
+            )}
+            <input
+              id="qb-doc-input"
+              type="file"
+              accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+              onChange={handleDocUpload}
+              className="sr-only"
+            />
+            {docUploadError && (
+              <p className="text-xs text-red-600 font-medium flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{docUploadError}</span>
+              </p>
+            )}
+          </div>
+
+          {/* Optional Video Link */}
+          <div className="space-y-2">
+            <label htmlFor="qb-video-url" className="block text-xs font-semibold text-slate-700">
+              Tautan Video Stimulus Soal (Opsional: YouTube atau Google Drive)
+            </label>
+            <div className="relative">
+              <Video className="w-4 h-4 text-slate-400 absolute left-3 top-2.5" aria-hidden="true" />
+              <input
+                id="qb-video-url"
+                type="url"
+                value={videoUrl}
+                onChange={(e) => {
+                  setVideoUrl(e.target.value);
+                  setVideoError('');
+                }}
+                placeholder="https://www.youtube.com/watch?v=... atau https://drive.google.com/file/d/.../view"
+                className="w-full pl-9 pr-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#142B50]"
+              />
+            </div>
+            {videoError && (
+              <p className="text-xs text-red-600 font-medium flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{videoError}</span>
+              </p>
+            )}
+            {videoUrl.trim() && (
+              <MediaEmbed url={videoUrl} title="Pratinjau Video Soal" compact />
             )}
           </div>
 
@@ -532,6 +719,12 @@ export const QuestionBankPage: React.FC = () => {
           </div>
         </form>
       </Modal>
+
+      <FilePreviewModal
+        isOpen={!!previewDoc}
+        onClose={() => setPreviewDoc(null)}
+        attachment={previewDoc}
+      />
     </div>
   );
 };

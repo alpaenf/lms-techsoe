@@ -95,6 +95,7 @@ interface AppState {
   // Assignments
   assignments: Assignment[];
   addAssignment: (asg: Omit<Assignment, 'id' | 'createdAt'>) => void;
+  updateAssignment: (id: string, updates: Partial<Assignment>) => void;
   submissions: AssignmentSubmission[];
   submitAssignment: (
     assignmentId: string,
@@ -386,6 +387,13 @@ export const useStore = create<AppState>((set, get) => ({
         { ...newAsg, id, createdAt: new Date().toISOString() },
         ...state.assignments,
       ],
+    }));
+    saveState(get());
+  },
+
+  updateAssignment: (id, updates) => {
+    set((state) => ({
+      assignments: state.assignments.map((a) => (a.id === id ? { ...a, ...updates } : a)),
     }));
     saveState(get());
   },

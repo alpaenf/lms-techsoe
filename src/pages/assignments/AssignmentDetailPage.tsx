@@ -13,6 +13,7 @@ import {
   AlertCircle,
   X,
   ShieldCheck,
+  Pencil,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { AssignmentSubmission, FileAttachment } from '../../types';
@@ -23,6 +24,7 @@ import { Breadcrumb } from '../../components/common/Breadcrumb';
 import { MediaEmbed } from '../../components/common/MediaEmbed';
 import { FilePreviewModal } from '../../components/common/FilePreviewModal';
 import {
+  DOCUMENT_EXTENSIONS,
   MAX_UPLOAD_SIZE_MB,
   SUBMISSION_FILE_EXTENSIONS,
   parseMediaUrl,
@@ -37,6 +39,7 @@ export const AssignmentDetailPage: React.FC = () => {
     submissions,
     submitAssignment,
     gradeSubmission,
+    updateAssignment,
     currentUser,
   } = useStore();
 
@@ -63,6 +66,14 @@ export const AssignmentDetailPage: React.FC = () => {
   // Preview modals (File & Video)
   const [previewAttachment, setPreviewAttachment] = useState<FileAttachment | null>(null);
   const [previewSubmission, setPreviewSubmission] = useState<AssignmentSubmission | null>(null);
+
+  // Teacher edit assignment media modal
+  const [isEditTaskModalOpen, setIsEditTaskModalOpen] = useState(false);
+  const [editAttachments, setEditAttachments] = useState<FileAttachment[]>([]);
+  const [editVideoUrl, setEditVideoUrl] = useState('');
+  const [editUploadError, setEditUploadError] = useState('');
+  const [editVideoError, setEditVideoError] = useState('');
+  const [isEditUploading, setIsEditUploading] = useState(false);
 
   // Teacher grading modal state
   const [gradingModalOpen, setGradingModalOpen] = useState(false);
@@ -156,6 +167,60 @@ export const AssignmentDetailPage: React.FC = () => {
     }
   };
 
+  const handleOpenEditTaskMedia = () => {
+    setEditAttachments(assignment.attachments || []);
+    setEditVideoUrl(assignment.videoUrl || '');
+    setEditUploadError('');
+    setEditVideoError('');
+    setIsEditTaskModalOpen(true);
+  };
+
+  const handleEditTaskFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setEditUploadError('');
+    const validation = validateFileUpload(file, DOCUMENT_EXTENSIONS, MAX_UPLOAD_SIZE_MB);
+    if (!validation.valid) {
+      setEditUploadError(validation.error || 'Format dokumen tidak valid.');
+      e.target.value = '';
+      return;
+    }
+
+    setIsEditUploading(true);
+    try {
+      const saved = await saveUploadedFile(file, 'assignments');
+      setEditAttachments((prev) => [...prev, saved]);
+    } catch {
+      setEditUploadError('Gagal menyimpan dokumen soal.');
+    } finally {
+      setIsEditUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const handleSaveTaskMedia = (e: React.FormEvent) => {
+    e.preventDefault();
+    setEditVideoError('');
+
+    let cleanedUrl: string | undefined = undefined;
+    if (editVideoUrl.trim()) {
+      const parsed = parseMediaUrl(editVideoUrl);
+      if (parsed.kind !== 'youtube' && parsed.kind !== 'gdrive') {
+        setEditVideoError('Masukkan tautan video YouTube atau Google Drive yang valid.');
+        return;
+      }
+      cleanedUrl = parsed.externalUrl;
+    }
+
+    updateAssignment(assignment.id, {
+      attachments: editAttachments.length > 0 ? editAttachments : undefined,
+      videoUrl: cleanedUrl,
+    });
+    setIsEditTaskModalOpen(false);
+    triggerToast('Lampiran dokumen & tautan video soal berhasil diperbarui.');
+  };
+
   const parsedVideoPreview = videoUrlInput.trim() ? parseMediaUrl(videoUrlInput) : null;
 
   const expectedLabel =
@@ -213,13 +278,75 @@ export const AssignmentDetailPage: React.FC = () => {
 
         {/* Instructions */}
         <div className="mt-5 p-4 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-700">
-          <span className="font-bold text-slate-900 block mb-2">Petunjuk Pengerjaan:</span>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
+            <span className="font-bold text-slate-900">Petunjuk Pengerjaan:</span>
+            {isTeacher && (
+              <button
+                type="button"
+                onClick={handleOpenEditTaskMedia}
+                className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#142B50] hover:underline cursor-pointer"
+              >
+                <Pencil className="w-3 h-3" />
+                <span>Kelola Dokumen / Video Soal</span>
+              </button>
+            )}
+          </div>
           <ul className="list-disc list-inside space-y-1 text-slate-600">
             {assignment.instructions.map((inst, idx) => (
               <li key={idx}>{inst}</li>
             ))}
           </ul>
         </div>
+
+        {/* Teacher-Attached Question Documents & Video */}
+        {(assignment.attachments?.length || assignment.videoUrl) && (
+          <div className="mt-5 space-y-3">
+            {assignment.attachments && assignment.attachments.length > 0 && (
+              <div className="space-y-2">
+                <span className="text-xs font-bold text-slate-800 block">
+                  Lampiran Dokumen Soal dari Guru:
+                </span>
+                {assignment.attachments.map((att, idx) => (
+                  <div
+                    key={att.storageKey || idx}
+                    className="p-3 rounded-xl bg-[#F5F7FB] border border-slate-200 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs"
+                  >
+                    <div className="flex items-center gap-2 min-w-0">
+                      <FileText className="w-4 h-4 text-[#142B50] shrink-0" />
+                      <span className="font-semibold text-slate-900 truncate">{att.name}</span>
+                      <span className="text-slate-500 shrink-0">({att.size})</span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPreviewAttachment(att)}
+                        leftIcon={<Eye className="w-3.5 h-3.5" />}
+                        className="bg-white"
+                      >
+                        Pratinjau
+                      </Button>
+                      <Button
+                        variant="primary"
+                        size="sm"
+                        onClick={() => handleDownloadAttachment(att)}
+                        leftIcon={<Download className="w-3.5 h-3.5" />}
+                      >
+                        Unduh
+                      </Button>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+
+            {assignment.videoUrl && (
+              <div className="p-4 rounded-xl bg-[#F5F7FB] border border-slate-200">
+                <MediaEmbed url={assignment.videoUrl} title={`Video Soal: ${assignment.title}`} />
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {/* STUDENT VIEW: Submission Form or Submission Status */}
@@ -324,13 +451,13 @@ export const AssignmentDetailPage: React.FC = () => {
                         Pilih berkas dari perangkat
                       </label>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Format didukung: .pdf, .doc, .docx, .ppt, .pptx, .jpg, .jpeg, .png (maksimal {MAX_UPLOAD_SIZE_MB} MB)
+                        Format didukung: .pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx, .jpg, .jpeg, .png (maksimal {MAX_UPLOAD_SIZE_MB} MB)
                       </p>
                     </div>
                     <input
                       id="subm-file-input"
                       type="file"
-                      accept=".pdf,.doc,.docx,.ppt,.pptx,.jpg,.jpeg,.png"
+                      accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.jpg,.jpeg,.png"
                       onChange={handleFileChange}
                       className="sr-only"
                     />
@@ -654,6 +781,102 @@ export const AssignmentDetailPage: React.FC = () => {
             )}
           </div>
         )}
+      </Modal>
+
+      {/* Modal Kelola Lampiran Dokumen & Video Soal (Guru) */}
+      <Modal
+        isOpen={isEditTaskModalOpen}
+        onClose={() => setIsEditTaskModalOpen(false)}
+        title="Kelola Dokumen & Video Soal"
+        description="Tambahkan atau ubah lampiran berkas soal dan tautan video YouTube/Google Drive."
+        maxWidth="2xl"
+      >
+        <form onSubmit={handleSaveTaskMedia} className="space-y-4">
+          <div className="space-y-2">
+            <label htmlFor="edit-asg-doc" className="block text-xs font-semibold text-slate-700">
+              Lampiran Dokumen Soal (.pdf, .doc, .docx, .ppt, .pptx, .xls, .xlsx, maks. {MAX_UPLOAD_SIZE_MB}MB)
+            </label>
+            <div className="p-4 border-2 border-dashed border-slate-300 rounded-xl bg-slate-50 text-center space-y-1">
+              <Upload className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
+              <div className="text-xs text-slate-600">
+                <label htmlFor="edit-asg-doc" className="font-bold text-[#142B50] hover:underline cursor-pointer">
+                  Tambah dokumen soal
+                </label>
+              </div>
+              <input
+                id="edit-asg-doc"
+                type="file"
+                accept=".pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx"
+                onChange={handleEditTaskFileChange}
+                className="sr-only"
+              />
+              {isEditUploading && <p className="text-[11px] text-slate-500">Menyimpan berkas...</p>}
+            </div>
+
+            {editAttachments.map((att, idx) => (
+              <div
+                key={att.storageKey || idx}
+                className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs"
+              >
+                <div className="flex items-center gap-2 min-w-0">
+                  <FileText className="w-4 h-4 text-emerald-700 shrink-0" />
+                  <span className="font-semibold text-emerald-900 truncate">{att.name}</span>
+                  <span className="text-emerald-700 shrink-0">({att.size})</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setEditAttachments((prev) => prev.filter((_, i) => i !== idx))}
+                  className="text-emerald-700 hover:text-red-600 p-1 rounded cursor-pointer"
+                  aria-label={`Hapus lampiran ${att.name}`}
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+            ))}
+
+            {editUploadError && (
+              <p className="text-xs text-red-600 font-medium flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{editUploadError}</span>
+              </p>
+            )}
+          </div>
+
+          <div className="space-y-2">
+            <label htmlFor="edit-asg-video" className="block text-xs font-semibold text-slate-700">
+              Tautan Video Soal / Petunjuk (YouTube atau Google Drive)
+            </label>
+            <input
+              id="edit-asg-video"
+              type="url"
+              value={editVideoUrl}
+              onChange={(e) => {
+                setEditVideoUrl(e.target.value);
+                setEditVideoError('');
+              }}
+              placeholder="https://www.youtube.com/watch?v=... atau https://drive.google.com/file/d/.../view"
+              className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-[#142B50]"
+            />
+            {editVideoError && (
+              <p className="text-xs text-red-600 font-medium flex items-center gap-1.5">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{editVideoError}</span>
+              </p>
+            )}
+            {editVideoUrl.trim() && (
+              <MediaEmbed url={editVideoUrl} title="Pratinjau Video Soal" compact />
+            )}
+          </div>
+
+          <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
+            <Button type="button" variant="outline" size="sm" onClick={() => setIsEditTaskModalOpen(false)}>
+              Batal
+            </Button>
+            <Button type="submit" variant="primary" size="sm" disabled={isEditUploading}>
+              Simpan Lampiran
+            </Button>
+          </div>
+        </form>
       </Modal>
 
       {/* Modal Penilaian Guru */}
