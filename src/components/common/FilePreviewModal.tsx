@@ -5,6 +5,7 @@ import { Modal } from './Modal';
 import { Button } from './Button';
 import { PptSlideViewer } from './PptSlideViewer';
 import { DocxDocumentViewer } from './DocxDocumentViewer';
+import { ExcelSheetViewer } from './ExcelSheetViewer';
 import { getFileCategory, isSafeExternalUrl } from '../../utils/media';
 import { getUploadedFileUrl, triggerAttachmentDownload } from '../../utils/fileStorage';
 
@@ -67,7 +68,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
           </Button>
           {canRenderUrl && (
             <>
-              {category !== 'ppt' && category !== 'doc' && (
+              {category !== 'ppt' && category !== 'doc' && category !== 'excel' && (
                 <a
                   href={resolvedUrl}
                   target="_blank"
@@ -79,7 +80,7 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
                 </a>
               )}
               <Button
-                variant={category === 'ppt' || category === 'doc' ? 'outline' : 'primary'}
+                variant={category === 'ppt' || category === 'doc' || category === 'excel' ? 'outline' : 'primary'}
                 size="sm"
                 onClick={handleDownload}
                 leftIcon={<Download className="w-3.5 h-3.5" />}
@@ -95,6 +96,8 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
         <PptSlideViewer attachment={attachment} />
       ) : category === 'doc' ? (
         <DocxDocumentViewer attachment={attachment} compact />
+      ) : category === 'excel' ? (
+        <ExcelSheetViewer attachment={attachment} compact />
       ) : loading ? (
         <div className="py-12 text-center text-xs text-slate-500">
           Memuat pratinjau berkas...

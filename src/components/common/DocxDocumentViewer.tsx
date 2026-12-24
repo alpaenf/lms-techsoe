@@ -209,8 +209,10 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
   // Lock background scroll & Escape key in fullscreen mode
   useEffect(() => {
     if (!isFullscreen) return;
-    const prevOverflow = document.body.style.overflow;
+    const prevBodyOverflow = document.body.style.overflow;
+    const prevHtmlOverflow = document.documentElement.style.overflow;
     document.body.style.overflow = 'hidden';
+    document.documentElement.style.overflow = 'hidden';
 
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsFullscreen(false);
@@ -218,7 +220,8 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
     window.addEventListener('keydown', onKeyDown);
 
     return () => {
-      document.body.style.overflow = prevOverflow;
+      document.body.style.overflow = prevBodyOverflow;
+      document.documentElement.style.overflow = prevHtmlOverflow;
       window.removeEventListener('keydown', onKeyDown);
     };
   }, [isFullscreen]);
@@ -279,7 +282,7 @@ export const DocxDocumentViewer: React.FC<DocxDocumentViewerProps> = ({
       className={cn(
         'border border-slate-200 bg-white overflow-hidden shadow-xs flex flex-col',
         isFullscreen
-          ? 'fixed inset-0 z-[150] h-[100dvh] w-screen rounded-none border-none bg-slate-900'
+          ? 'fixed inset-0 z-[150] m-0 rounded-none border-none bg-slate-900'
           : cn('rounded-xl', className)
       )}
     >
