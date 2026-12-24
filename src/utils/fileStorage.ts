@@ -76,6 +76,36 @@ export async function saveUploadedFile(
   }
 }
 
+export async function getUploadedFileBlob(storageKey?: string, fallbackUrl?: string): Promise<Blob | null> {
+  if (storageKey) {
+    try {
+      const db = await openFileDB();
+      const blob = await new Promise<Blob | undefined>((resolve, reject) => {
+        const tx = db.transaction(STORE_NAME, 'readonly');
+        const store = tx.objectStore(STORE_NAME);
+        const req = store.get(storageKey);
+        req.onsuccess = () => resolve(req.result as Blob | undefined);
+        req.onerror = () => reject(req.error);
+      });
+      db.close();
+      if (blob) return blob;
+    } catch {
+      // Fallback below
+    }
+  }
+
+  if (fallbackUrl && fallbackUrl !== '#demo-download' && (fallbackUrl.startsWith('blob:') || fallbackUrl.startsWith('data:'))) {
+    try {
+      const res = await fetch(fallbackUrl);
+      if (res.ok) return await res.blob();
+    } catch {
+      return null;
+    }
+  }
+
+  return null;
+}
+
 export async function getUploadedFileUrl(storageKey?: string, fallbackUrl?: string): Promise<string> {
   if (!storageKey) return fallbackUrl || '';
   if (objectUrlCache.has(storageKey)) {

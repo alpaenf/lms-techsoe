@@ -3,6 +3,7 @@ import { Download, ExternalLink, FileText, Image as ImageIcon, AlertCircle } fro
 import { FileAttachment } from '../../types';
 import { Modal } from './Modal';
 import { Button } from './Button';
+import { PptSlideViewer } from './PptSlideViewer';
 import { getFileCategory, isSafeExternalUrl } from '../../utils/media';
 import { getUploadedFileUrl, triggerAttachmentDownload } from '../../utils/fileStorage';
 
@@ -65,17 +66,19 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
           </Button>
           {canRenderUrl && (
             <>
-              <a
-                href={resolvedUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
-                <span>Buka di Tab Baru</span>
-              </a>
+              {category !== 'ppt' && (
+                <a
+                  href={resolvedUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold border border-slate-300 text-slate-700 hover:bg-slate-100 transition-colors"
+                >
+                  <ExternalLink className="w-3.5 h-3.5" aria-hidden="true" />
+                  <span>Buka di Tab Baru</span>
+                </a>
+              )}
               <Button
-                variant="primary"
+                variant={category === 'ppt' ? 'outline' : 'primary'}
                 size="sm"
                 onClick={handleDownload}
                 leftIcon={<Download className="w-3.5 h-3.5" />}
@@ -87,7 +90,9 @@ export const FilePreviewModal: React.FC<FilePreviewModalProps> = ({
         </>
       }
     >
-      {loading ? (
+      {category === 'ppt' ? (
+        <PptSlideViewer attachment={attachment} />
+      ) : loading ? (
         <div className="py-12 text-center text-xs text-slate-500">
           Memuat pratinjau berkas...
         </div>
