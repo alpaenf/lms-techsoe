@@ -1,4 +1,5 @@
-import React, { useEffect, useState, useCallback, useId } from 'react';
+import React, { useEffect, useState, useCallback, useId, useRef } from 'react';
+import { createPortal } from 'react-dom';
 import {
   ChevronLeft,
   ChevronRight,
@@ -9,6 +10,7 @@ import {
   AlertCircle,
   Loader2,
   Presentation,
+  PanelBottom,
 } from 'lucide-react';
 import { FileAttachment } from '../../types';
 import { getFileExtension } from '../../utils/media';
@@ -391,9 +393,71 @@ export const PptSlideViewer: React.FC<PptSlideViewerProps> = ({ attachment, clas
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [showNotes, setShowNotes] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [showFsThumbs, setShowFsThumbs] = useState(true);
+  const [fsFittedWidth, setFsFittedWidth] = useState<number | null>(null);
+
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const touchStartRef = useRef<{ x: number; y: number } | null>(null);
 
   const ext = getFileExtension(attachment.name);
   const isLegacyPpt = ext === 'ppt';
+
+  const toggleFullscreen = useCallback(() => {
+    setIsFullscreen((prev) => {
+      const next = !prev;
+      if (next && typeof window !== 'undefined') {
+        // On small mobile screens, collapse thumbnail strip by default so slide gets max area
+        setShowFsThumbs(window.innerWidth >= 640 && window.innerHeight >= 600);
+      }
+      return next;
+    });
+  }, []);
+
+  // Lock background page scroll while in fullscreen mode
+  useEffect(() => {
+    if (!isFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isFullscreen]);
+
+  // Measure available stage area in fullscreen so slide always fits 100% without top/bottom clipping
+  useEffect(() => {
+    if (!isFullscreen || !deck) {
+      setFsFittedWidth(null);
+      return;
+    }
+
+    const stage = stageRef.current;
+    if (!stage) return;
+
+    const ar = deck.aspectRatio || 16 / 9;
+
+    const recompute = () => {
+      const style = window.getComputedStyle(stage);
+      const padX = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight);
+      const padY = parseFloat(style.paddingTop) + parseFloat(style.paddingBottom);
+      const availW = Math.max(160, stage.clientWidth - padX);
+      const availH = Math.max(120, stage.clientHeight - padY);
+      const fitted = Math.floor(Math.min(availW, availH * ar));
+      setFsFittedWidth(fitted);
+    };
+
+    recompute();
+
+    const observer = new ResizeObserver(recompute);
+    observer.observe(stage);
+    window.addEventListener('resize', recompute);
+    window.addEventListener('orientationchange', recompute);
+
+    return () => {
+      observer.disconnect();
+      window.removeEventListener('resize', recompute);
+      window.removeEventListener('orientationchange', recompute);
+    };
+  }, [isFullscreen, deck, showNotes, showFsThumbs]);
 
   useEffect(() => {
     let active = true;
@@ -517,22 +581,43 @@ export const PptSlideViewer: React.FC<PptSlideViewerProps> = ({ attachment, clas
 
   const activeSlide = deck.slides[currentIdx];
 
-  return (
+  const handleTouchStart = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (e.touches.length !== 1) return;
+    touchStartRef.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
+  };
+
+  const handleTouchEnd = (e: React.TouchEvent<HTMLDivElement>) => {
+    if (!touchStartRef.current || e.changedTouches.length !== 1) return;
+    const dx = e.changedTouches[0].clientX - touchStartRef.current.x;
+    const dy = e.changedTouches[0].clientY - touchStartRef.current.y;
+    touchStartRef.current = null;
+    if (Math.abs(dx) >= 45 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      if (dx < 0) goNext();
+      else goPrev();
+    }
+  };
+
+  const showThumbStrip = deck.slideCount > 1 && (!isFullscreen || showFsThumbs);
+
+  const viewerContent = (
     <div
       className={cn(
-        'rounded-xl border border-slate-200 bg-white overflow-hidden shadow-xs flex flex-col',
-        isFullscreen ? 'fixed inset-0 z-[120] rounded-none border-none bg-slate-950' : className
+        'border border-slate-200 bg-white overflow-hidden shadow-xs flex flex-col',
+        isFullscreen
+          ? 'fixed inset-0 z-[150] h-[100dvh] w-screen rounded-none border-none bg-slate-950'
+          : cn('rounded-xl', className)
       )}
     >
       {/* Top Viewer Toolbar */}
-      <div className="px-3 sm:px-4 py-2.5 bg-[#142B50] text-white flex flex-wrap items-center justify-between gap-2 shrink-0">
-        <div className="flex items-center gap-2 min-w-0">
+      <div className="px-2.5 sm:px-4 py-2 bg-[#142B50] text-white flex items-center justify-between gap-2 shrink-0">
+        <div className="flex items-center gap-2 min-w-0 flex-1">
           <Presentation className="w-4 h-4 text-blue-200 shrink-0" aria-hidden="true" />
-          <span className="text-xs font-semibold truncate max-w-[180px] sm:max-w-xs">
+          <span className="text-xs font-semibold truncate">
             {attachment.name}
           </span>
-          <span className="text-[11px] font-bold bg-white/15 px-2 py-0.5 rounded-md shrink-0">
-            Slide {currentIdx + 1} / {deck.slideCount}
+          <span className="text-[11px] font-bold bg-white/15 px-2 py-0.5 rounded-md shrink-0 whitespace-nowrap">
+            <span className="hidden sm:inline">Slide </span>
+            {currentIdx + 1} / {deck.slideCount}
           </span>
         </div>
 
@@ -542,19 +627,35 @@ export const PptSlideViewer: React.FC<PptSlideViewerProps> = ({ attachment, clas
               type="button"
               onClick={() => setShowNotes((v) => !v)}
               className={cn(
-                'inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer',
+                'inline-flex items-center justify-center gap-1 min-h-[36px] min-w-[36px] px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer',
                 showNotes ? 'bg-white text-[#142B50]' : 'bg-white/10 text-white hover:bg-white/20'
               )}
               title="Catatan pembicara"
+              aria-label="Tampilkan atau sembunyikan catatan pembicara"
             >
-              <StickyNote className="w-3.5 h-3.5" aria-hidden="true" />
+              <StickyNote className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
               <span className="hidden sm:inline">Catatan</span>
+            </button>
+          )}
+          {isFullscreen && deck.slideCount > 1 && (
+            <button
+              type="button"
+              onClick={() => setShowFsThumbs((v) => !v)}
+              className={cn(
+                'inline-flex items-center justify-center gap-1 min-h-[36px] min-w-[36px] px-2 sm:px-2.5 rounded-lg text-[11px] font-semibold transition-colors cursor-pointer',
+                showFsThumbs ? 'bg-white text-[#142B50]' : 'bg-white/10 text-white hover:bg-white/20'
+              )}
+              title={showFsThumbs ? 'Sembunyikan daftar slide' : 'Tampilkan daftar slide'}
+              aria-label={showFsThumbs ? 'Sembunyikan daftar slide' : 'Tampilkan daftar slide'}
+            >
+              <PanelBottom className="w-4 h-4 sm:w-3.5 sm:h-3.5" aria-hidden="true" />
+              <span className="hidden sm:inline">Slide</span>
             </button>
           )}
           <button
             type="button"
-            onClick={() => setIsFullscreen((v) => !v)}
-            className="p-1.5 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
+            onClick={toggleFullscreen}
+            className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
             title={isFullscreen ? 'Keluar layar penuh' : 'Layar penuh'}
             aria-label={isFullscreen ? 'Keluar layar penuh' : 'Tampilkan layar penuh'}
           >
@@ -567,7 +668,7 @@ export const PptSlideViewer: React.FC<PptSlideViewerProps> = ({ attachment, clas
           <button
             type="button"
             onClick={() => triggerAttachmentDownload(attachment)}
-            className="p-1.5 rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
+            className="inline-flex items-center justify-center min-h-[36px] min-w-[36px] rounded-lg bg-white/10 text-white hover:bg-white/20 transition-colors cursor-pointer"
             title="Unduh file asli"
             aria-label="Unduh file presentasi asli"
           >
@@ -578,19 +679,31 @@ export const PptSlideViewer: React.FC<PptSlideViewerProps> = ({ attachment, clas
 
       {/* Main Slide Stage */}
       <div
+        ref={stageRef}
+        onTouchStart={handleTouchStart}
+        onTouchEnd={handleTouchEnd}
         className={cn(
-          'relative flex items-center justify-center p-3 sm:p-5',
-          isFullscreen ? 'flex-1 overflow-auto bg-slate-900' : 'bg-slate-100'
+          'relative flex items-center justify-center select-none',
+          isFullscreen
+            ? 'flex-1 min-h-0 overflow-hidden p-2 sm:p-4 bg-slate-900'
+            : 'p-2 sm:p-5 bg-slate-100'
         )}
       >
-        <div className={cn('w-full', isFullscreen ? 'max-w-6xl' : 'max-w-4xl')}>
+        <div
+          className={cn(isFullscreen ? 'mx-auto shrink-0' : 'w-full max-w-4xl')}
+          style={
+            isFullscreen && fsFittedWidth
+              ? { width: `${fsFittedWidth}px`, maxWidth: '100%' }
+              : undefined
+          }
+        >
           <SlideCanvas slide={activeSlide} aspectRatio={deck.aspectRatio} widthPt={deck.widthPt} />
         </div>
       </div>
 
       {/* Speaker Notes Drawer */}
       {showNotes && activeSlide.notes && (
-        <div className="px-4 py-3 bg-amber-50 border-t border-amber-200 text-xs text-amber-950 shrink-0">
+        <div className="px-3 sm:px-4 py-2.5 bg-amber-50 border-t border-amber-200 text-xs text-amber-950 shrink-0 max-h-28 overflow-y-auto">
           <span className="font-bold block mb-0.5 text-[11px] uppercase tracking-wider text-amber-800">
             Catatan Slide {activeSlide.index}
           </span>
@@ -601,8 +714,10 @@ export const PptSlideViewer: React.FC<PptSlideViewerProps> = ({ attachment, clas
       {/* Navigation & Thumbnail Strip */}
       <div
         className={cn(
-          'px-3 sm:px-4 py-2.5 border-t flex flex-col gap-2.5 shrink-0',
-          isFullscreen ? 'bg-[#0D1B33] border-white/10 text-white' : 'bg-white border-slate-200'
+          'px-2.5 sm:px-4 py-2 sm:py-2.5 border-t flex flex-col gap-2 shrink-0',
+          isFullscreen
+            ? 'bg-[#0D1B33] border-white/10 text-white pb-[max(0.5rem,env(safe-area-inset-bottom))]'
+            : 'bg-white border-slate-200'
         )}
       >
         <div className="flex items-center justify-between gap-2">
@@ -611,18 +726,24 @@ export const PptSlideViewer: React.FC<PptSlideViewerProps> = ({ attachment, clas
             onClick={goPrev}
             disabled={currentIdx === 0}
             className={cn(
-              'inline-flex items-center gap-1 px-3 py-2 min-h-[40px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed',
+              'inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-2 min-h-[44px] sm:min-h-[40px] rounded-lg text-xs font-semibold border transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed',
               isFullscreen
                 ? 'border-white/20 text-white hover:bg-white/10'
                 : 'border-slate-300 text-slate-700 bg-white hover:bg-slate-100'
             )}
           >
-            <ChevronLeft className="w-4 h-4" aria-hidden="true" />
+            <ChevronLeft className="w-4 h-4 shrink-0" aria-hidden="true" />
             <span>Sebelumnya</span>
           </button>
 
-          <span className={cn('text-xs font-semibold', isFullscreen ? 'text-blue-200' : 'text-slate-600')}>
-            Slide {currentIdx + 1} dari {deck.slideCount}
+          <span
+            className={cn(
+              'text-[11px] sm:text-xs font-semibold text-center whitespace-nowrap',
+              isFullscreen ? 'text-blue-200' : 'text-slate-600'
+            )}
+          >
+            <span className="hidden sm:inline">Slide </span>
+            {currentIdx + 1} / {deck.slideCount}
           </span>
 
           <button
@@ -630,47 +751,67 @@ export const PptSlideViewer: React.FC<PptSlideViewerProps> = ({ attachment, clas
             onClick={goNext}
             disabled={currentIdx >= deck.slideCount - 1}
             className={cn(
-              'inline-flex items-center gap-1 px-3 py-2 min-h-[40px] rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed',
+              'inline-flex items-center justify-center gap-1 px-2.5 sm:px-3 py-2 min-h-[44px] sm:min-h-[40px] rounded-lg text-xs font-semibold transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed',
               isFullscreen
                 ? 'bg-white text-[#142B50] hover:bg-slate-100'
                 : 'bg-[#142B50] text-white hover:bg-[#1e3d70]'
             )}
           >
             <span>Berikutnya</span>
-            <ChevronRight className="w-4 h-4" aria-hidden="true" />
+            <ChevronRight className="w-4 h-4 shrink-0" aria-hidden="true" />
           </button>
         </div>
 
         {/* Clickable Slide Thumbnails */}
-        {deck.slideCount > 1 && (
-          <div className="flex items-center gap-2 overflow-x-auto pb-1">
-            {deck.slides.map((s, idx) => (
-              <button
-                key={s.index}
-                type="button"
-                onClick={() => setCurrentIdx(idx)}
-                aria-label={`Buka slide ${s.index}`}
-                className={cn(
-                  'shrink-0 w-24 sm:w-28 rounded-lg p-0.5 transition-all cursor-pointer text-left',
-                  idx === currentIdx
-                    ? 'ring-2 ring-[#142B50] bg-[#EAF0F8]'
-                    : 'opacity-70 hover:opacity-100 border border-slate-200'
-                )}
-              >
-                <SlideCanvas slide={s} aspectRatio={deck.aspectRatio} widthPt={deck.widthPt} compact />
-                <span
+        {showThumbStrip && (
+          <div className="flex items-center gap-2 overflow-x-auto pb-0.5 snap-x">
+            {deck.slides.map((s, idx) => {
+              const isActive = idx === currentIdx;
+              return (
+                <button
+                  key={s.index}
+                  type="button"
+                  onClick={() => setCurrentIdx(idx)}
+                  aria-label={`Buka slide ${s.index}`}
                   className={cn(
-                    'block text-[10px] font-semibold text-center py-0.5 truncate',
-                    isFullscreen ? 'text-blue-100' : 'text-slate-600'
+                    'shrink-0 snap-start rounded-lg p-0.5 transition-all cursor-pointer text-left',
+                    isFullscreen ? 'w-20 sm:w-24' : 'w-20 sm:w-28',
+                    isActive
+                      ? isFullscreen
+                        ? 'ring-2 ring-white bg-white/15'
+                        : 'ring-2 ring-[#142B50] bg-[#EAF0F8]'
+                      : isFullscreen
+                      ? 'opacity-70 hover:opacity-100 border border-white/15'
+                      : 'opacity-75 hover:opacity-100 border border-slate-200'
                   )}
                 >
-                  {s.index}. {s.title}
-                </span>
-              </button>
-            ))}
+                  <SlideCanvas slide={s} aspectRatio={deck.aspectRatio} widthPt={deck.widthPt} compact />
+                  <span
+                    className={cn(
+                      'block text-[10px] font-semibold text-center py-0.5 px-1 truncate',
+                      isFullscreen
+                        ? isActive
+                          ? 'text-white'
+                          : 'text-blue-200'
+                        : isActive
+                        ? 'text-[#142B50]'
+                        : 'text-slate-600'
+                    )}
+                  >
+                    {s.index}. {s.title}
+                  </span>
+                </button>
+              );
+            })}
           </div>
         )}
       </div>
     </div>
   );
+
+  if (isFullscreen && typeof document !== 'undefined') {
+    return createPortal(viewerContent, document.body);
+  }
+
+  return viewerContent;
 };
