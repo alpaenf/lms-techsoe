@@ -7,9 +7,11 @@ import {
   Assignment,
   AssignmentSubmission,
   CBTExam,
+  CBTQuestion,
   StudentExamAttempt,
   GradeRecord,
   AttendanceRecord,
+  StudentLeaveRequest,
   TeacherAttendanceRecord,
   NotificationItem,
   SchoolProfile,
@@ -251,6 +253,7 @@ export const INITIAL_MATERIALS: LearningMaterial[] = [
     chapter: 'Bab 1: Berpikir Komputasional dan Algoritma',
     meetingNumber: 1,
     type: 'article',
+    materialCategory: 'text',
     summary: 'Memahami prinsip komputasional dalam pencarian data terurut dan tidak terurut beserta kompleksitas waktu O(log n).',
     content: `### Pendahuluan Algoritma Pencarian
 Pencarian (searching) adalah proses fundamental dalam sains komputer untuk menemukan elemen tertentu dalam sekumpulan data.
@@ -318,6 +321,7 @@ Simak video penjelasan dan kerjakan kuis latihan untuk memperdalam pemahaman log
     chapter: 'Bab 1: Berpikir Komputasional dan Algoritma',
     meetingNumber: 2,
     type: 'video',
+    materialCategory: 'link',
     summary: 'Visualisasi proses sorting data serta perbandingan efisiensi antara bubble sort dan merge sort rekursif.',
     content: `### Algoritma Pengurutan (Sorting)
 
@@ -332,7 +336,8 @@ Menggunakan pendekatan rekursif divide and conquer: membagi data menjadi dua bag
 - Kompleksitas: O(n log n). Sangat stabil dan efisien untuk dataset berukuran besar.
 
 Simak video demonstrasi simulasi gerak kartu bilangan di platform ini.`,
-    videoUrl: 'https://www.youtube.com/embed/demo-sorting',
+    videoUrl: 'https://www.youtube.com/watch?v=kPRA0W1kECg',
+    externalUrl: 'https://www.youtube.com/watch?v=kPRA0W1kECg',
     durationMinutes: 60,
     publishedAt: '2026-08-17T08:00:00Z',
     isCompletedByStudent: true,
@@ -560,6 +565,7 @@ export const INITIAL_ASSIGNMENTS: Assignment[] = [
     dueDate: '2026-11-25T23:59:00Z',
     createdAt: '2026-11-15T08:00:00Z',
     maxScore: 100,
+    submissionType: 'both',
     status: 'published',
   },
   {
@@ -578,6 +584,7 @@ export const INITIAL_ASSIGNMENTS: Assignment[] = [
     dueDate: '2026-11-28T16:00:00Z',
     createdAt: '2026-11-16T10:00:00Z',
     maxScore: 100,
+    submissionType: 'file',
     status: 'published',
   },
   {
@@ -597,6 +604,7 @@ export const INITIAL_ASSIGNMENTS: Assignment[] = [
     dueDate: '2026-12-02T23:59:00Z',
     createdAt: '2026-11-17T09:00:00Z',
     maxScore: 100,
+    submissionType: 'video',
     status: 'published',
   },
 ];
@@ -1331,6 +1339,63 @@ export const INITIAL_NOTIFICATIONS: NotificationItem[] = [
     category: 'announcement',
     timestamp: '2026-11-15T11:00:00Z',
     isRead: true,
+  },
+];
+
+export const INITIAL_QUESTION_BANK: CBTQuestion[] = [
+  ...INITIAL_EXAMS[0].questions,
+  {
+    id: 'q-bank-extra-1',
+    number: 6,
+    type: 'multiple_choice',
+    questionText: 'Berapakah sisa pembagian polinomial P(x) = 2x^3 - 4x^2 + x - 5 jika dibagi oleh (x - 2)?',
+    options: [
+      { key: 'A', text: '-3' },
+      { key: 'B', text: '-5' },
+      { key: 'C', text: '3' },
+      { key: 'D', text: '7' },
+    ],
+    correctAnswer: 'A',
+    explanation: 'Berdasarkan Teorema Sisa, S = P(2) = 2(2)^3 - 4(2)^2 + 2 - 5 = 16 - 16 + 2 - 5 = -3.',
+    points: 20,
+  },
+  {
+    id: 'q-bank-extra-2',
+    number: 7,
+    type: 'multiple_choice',
+    questionText: 'Manakah dari hukum fisika berikut yang menyatakan hubungan antara kelajuan fluida ideal dengan tekanan statis fluida?',
+    options: [
+      { key: 'A', text: 'Hukum Pascal' },
+      { key: 'B', text: 'Hukum Archimedes' },
+      { key: 'C', text: 'Hukum Bernoulli' },
+      { key: 'D', text: 'Hukum Stokes' },
+    ],
+    correctAnswer: 'C',
+    explanation: 'Asas Bernoulli menyatakan bahwa pada aliran fluida yang bertambah laju kecepatannya, terjadi penurunan tekanan secara simultan.',
+    points: 20,
+  },
+];
+
+export const INITIAL_LEAVE_REQUESTS: StudentLeaveRequest[] = [
+  {
+    id: 'lv-demo-1',
+    studentId: 'user-siswa-4',
+    studentName: 'Farhan Maulana',
+    studentNis: '0081234570',
+    classId: 'class-xi-mipa-1',
+    className: 'XI MIPA 1',
+    type: 'sakit',
+    startDate: '2026-11-18',
+    endDate: '2026-11-19',
+    reason: 'Demam tinggi sejak semalam dan disarankan dokter beristirahat 2 hari.',
+    attachment: {
+      name: 'surat_keterangan_dokter_farhan.pdf',
+      size: '420 KB',
+      url: '#demo-download',
+      mimeType: 'application/pdf',
+    },
+    status: 'pending',
+    createdAt: '2026-11-18T06:20:00Z',
   },
 ];
 

@@ -162,7 +162,8 @@ export const Sidebar: React.FC<SidebarProps> = ({ isOpen, onCloseMobile }) => {
             items: [
               { label: 'Executive Dashboard', href: '/principal/dashboard', icon: <LayoutDashboard className="w-4 h-4" /> },
               { label: 'Learning Analytics', href: '/analytics', icon: <BarChart3 className="w-4 h-4" /> },
-              { label: 'Monitoring KBM Kelas', href: '/virtual-classes', icon: <BookOpen className="w-4 h-4" /> },
+              { label: 'Supervisi E-Learning', href: '/virtual-classes', icon: <BookOpen className="w-4 h-4" /> },
+              { label: 'Supervisi Tugas Siswa', href: '/assignments', icon: <FileCheck2 className="w-4 h-4" /> },
               { label: 'Supervisi Jurnal Guru', href: '/teacher/journal', icon: <ClipboardList className="w-4 h-4" /> },
               { label: 'Jadwal KBM Sekolah', href: '/schedule', icon: <Calendar className="w-4 h-4" /> },
               { label: 'Bimbingan Konseling & Prestasi', href: '/counseling', icon: <HeartHandshake className="w-4 h-4" /> },

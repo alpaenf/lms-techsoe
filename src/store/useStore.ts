@@ -9,10 +9,13 @@ import {
   Assignment,
   AssignmentSubmission,
   CBTExam,
+  CBTQuestion,
   StudentExamAttempt,
   GradeRecord,
   AttendanceRecord,
+  StudentLeaveRequest,
   TeacherAttendanceRecord,
+  FileAttachment,
   NotificationItem,
   AIChatMessage,
   AIGeneratedItem,
@@ -34,8 +37,10 @@ import {
   INITIAL_SUBMISSIONS,
   INITIAL_EXAMS,
   INITIAL_EXAM_ATTEMPTS,
+  INITIAL_QUESTION_BANK,
   INITIAL_GRADES,
   INITIAL_ATTENDANCE,
+  INITIAL_LEAVE_REQUESTS,
   INITIAL_TEACHER_ATTENDANCE,
   INITIAL_NOTIFICATIONS,
   INITIAL_SCHOOL_PROFILE,
@@ -46,6 +51,7 @@ import {
   INITIAL_ACHIEVEMENTS,
   INITIAL_SCHEDULES,
 } from '../data/mockData';
+import { clearAllUploadedFiles } from '../utils/fileStorage';
 
 interface AppState {
   // Current user
@@ -76,6 +82,8 @@ interface AppState {
   // Materials
   materials: LearningMaterial[];
   addMaterial: (mat: Omit<LearningMaterial, 'id' | 'comments'>) => void;
+  updateMaterial: (id: string, updates: Partial<LearningMaterial>) => void;
+  deleteMaterial: (id: string) => void;
   toggleMaterialCompleted: (id: string) => void;
   addMaterialComment: (materialId: string, comment: Omit<DiscussionComment, 'id' | 'createdAt'>) => void;
 
@@ -88,12 +96,21 @@ interface AppState {
   assignments: Assignment[];
   addAssignment: (asg: Omit<Assignment, 'id' | 'createdAt'>) => void;
   submissions: AssignmentSubmission[];
-  submitAssignment: (assignmentId: string, studentNotes?: string, fileAttachment?: { name: string; size: string; url: string }) => void;
+  submitAssignment: (
+    assignmentId: string,
+    studentNotes?: string,
+    fileAttachment?: FileAttachment,
+    videoUrl?: string
+  ) => void;
   gradeSubmission: (submissionId: string, score: number, feedback: string) => void;
 
   // Exams & CBT
   exams: CBTExam[];
   examAttempts: StudentExamAttempt[];
+  questionBank: CBTQuestion[];
+  addBankQuestion: (q: Omit<CBTQuestion, 'id'>) => void;
+  updateBankQuestion: (id: string, updates: Partial<CBTQuestion>) => void;
+  deleteBankQuestion: (id: string) => void;
   submitExamAttempt: (attempt: Omit<StudentExamAttempt, 'id' | 'submittedAt'>) => void;
   startExamSession: (examId: string) => void;
   finishExamSession: (examId: string) => void;
@@ -105,10 +122,13 @@ interface AppState {
   grades: GradeRecord[];
   updateGradeRecord: (id: string, updates: Partial<GradeRecord>) => void;
 
-  // Student Attendance
+  // Student Attendance & Leave Requests
   attendance: AttendanceRecord[];
   markAttendance: (record: Omit<AttendanceRecord, 'id'>) => void;
   studentSelfCheckIn: (studentId: string, studentName: string, classId: string, className: string, studentNis: string) => void;
+  leaveRequests: StudentLeaveRequest[];
+  submitStudentLeaveRequest: (req: Omit<StudentLeaveRequest, 'id' | 'status' | 'createdAt'>) => void;
+  reviewLeaveRequest: (id: string, status: 'approved' | 'rejected', reviewNotes?: string) => void;
 
   // Teacher Attendance
   teacherAttendance: TeacherAttendanceRecord[];
@@ -205,8 +225,10 @@ export const useStore = create<AppState>((set, get) => ({
   submissions: savedData?.submissions || INITIAL_SUBMISSIONS,
   exams: hydrateExams(savedData?.exams),
   examAttempts: hydrateExamAttempts(savedData?.examAttempts, savedData?.exams),
+  questionBank: savedData?.questionBank || INITIAL_QUESTION_BANK,
   grades: savedData?.grades || INITIAL_GRADES,
   attendance: savedData?.attendance || INITIAL_ATTENDANCE,
+  leaveRequests: savedData?.leaveRequests || INITIAL_LEAVE_REQUESTS,
   teacherAttendance: savedData?.teacherAttendance || INITIAL_TEACHER_ATTENDANCE,
   notifications: savedData?.notifications || INITIAL_NOTIFICATIONS,
   aiStudentMessages: savedData?.aiStudentMessages || INITIAL_AI_CHAT_STUDENT,
@@ -309,6 +331,20 @@ export const useStore = create<AppState>((set, get) => ({
     saveState(get());
   },
 
+  updateMaterial: (id, updates) => {
+    set((state) => ({
+      materials: state.materials.map((m) => (m.id === id ? { ...m, ...updates } : m)),
+    }));
+    saveState(get());
+  },
+
+  deleteMaterial: (id) => {
+    set((state) => ({
+      materials: state.materials.filter((m) => m.id !== id),
+    }));
+    saveState(get());
+  },
+
   toggleMaterialCompleted: (id) => {
     set((state) => ({
       materials: state.materials.map((m) =>
@@ -354,7 +390,7 @@ export const useStore = create<AppState>((set, get) => ({
     saveState(get());
   },
 
-  submitAssignment: (assignmentId, studentNotes, fileAttachment) => {
+  submitAssignment: (assignmentId, studentNotes, fileAttachment, videoUrl) => {
     const { currentUser } = get();
     const id = `subm-${Date.now()}`;
     const newSubm: AssignmentSubmission = {
@@ -366,11 +402,8 @@ export const useStore = create<AppState>((set, get) => ({
       submittedAt: new Date().toISOString(),
       status: 'submitted',
       studentNotes,
-      fileAttachment: fileAttachment || {
-        name: 'Jawaban_Tugas_Praktik.pdf',
-        size: '1.2 MB',
-        url: '#demo-download',
-      },
+      fileAttachment,
+      videoUrl,
     };
 
     set((state) => ({
@@ -480,6 +513,28 @@ export const useStore = create<AppState>((set, get) => ({
     saveState(get());
   },
 
+  addBankQuestion: (newQ) => {
+    const id = `q-bank-${Date.now()}`;
+    set((state) => ({
+      questionBank: [{ ...newQ, id }, ...state.questionBank],
+    }));
+    saveState(get());
+  },
+
+  updateBankQuestion: (id, updates) => {
+    set((state) => ({
+      questionBank: state.questionBank.map((q) => (q.id === id ? { ...q, ...updates } : q)),
+    }));
+    saveState(get());
+  },
+
+  deleteBankQuestion: (id) => {
+    set((state) => ({
+      questionBank: state.questionBank.filter((q) => q.id !== id),
+    }));
+    saveState(get());
+  },
+
   updateGradeRecord: (id, updates) => {
     set((state) => ({
       grades: state.grades.map((g) => (g.id === id ? { ...g, ...updates } : g)),
@@ -518,6 +573,70 @@ export const useStore = create<AppState>((set, get) => ({
     set((state) => ({
       attendance: [newRecord, ...state.attendance.filter((a) => !(a.studentId === studentId && a.date === today))],
     }));
+    saveState(get());
+  },
+
+  submitStudentLeaveRequest: (req) => {
+    const id = `lv-${Date.now()}`;
+    const newRequest: StudentLeaveRequest = {
+      ...req,
+      id,
+      status: 'pending',
+      createdAt: new Date().toISOString(),
+    };
+    set((state) => ({
+      leaveRequests: [newRequest, ...state.leaveRequests],
+    }));
+    saveState(get());
+  },
+
+  reviewLeaveRequest: (id, status, reviewNotes) => {
+    const { currentUser, leaveRequests } = get();
+    const target = leaveRequests.find((r) => r.id === id);
+    if (!target) return;
+
+    set((state) => {
+      const updatedRequests = state.leaveRequests.map((r) =>
+        r.id === id
+          ? {
+              ...r,
+              status,
+              reviewedBy: currentUser.name,
+              reviewedAt: new Date().toISOString(),
+              reviewNotes: reviewNotes || r.reviewNotes,
+            }
+          : r
+      );
+
+      // Sync approved leave request directly into attendance record for startDate
+      let updatedAttendance = state.attendance;
+      if (status === 'approved') {
+        const attId = `att-lv-${target.studentId}-${target.startDate}`;
+        const newAttRecord: AttendanceRecord = {
+          id: attId,
+          date: target.startDate,
+          classId: target.classId,
+          className: target.className,
+          studentId: target.studentId,
+          studentName: target.studentName,
+          studentNis: target.studentNis,
+          status: target.type,
+          notes: `${target.type === 'sakit' ? 'Sakit' : 'Izin'}: ${target.reason} (Disetujui ${currentUser.name})`,
+          leaveAttachment: target.attachment,
+        };
+        updatedAttendance = [
+          newAttRecord,
+          ...state.attendance.filter(
+            (a) => !(a.studentId === target.studentId && a.date === target.startDate)
+          ),
+        ];
+      }
+
+      return {
+        leaveRequests: updatedRequests,
+        attendance: updatedAttendance,
+      };
+    });
     saveState(get());
   },
 
@@ -779,6 +898,7 @@ Apakah kamu ingin kita coba kerjakan satu latihan soal terkait topik ini bersama
 
   resetToDefaultData: () => {
     localStorage.removeItem(STORAGE_KEY);
+    clearAllUploadedFiles();
     set({
       currentUser: INITIAL_USERS[0],
       schoolProfile: INITIAL_SCHOOL_PROFILE,
@@ -792,8 +912,10 @@ Apakah kamu ingin kita coba kerjakan satu latihan soal terkait topik ini bersama
       submissions: INITIAL_SUBMISSIONS,
       exams: INITIAL_EXAMS,
       examAttempts: INITIAL_EXAM_ATTEMPTS,
+      questionBank: INITIAL_QUESTION_BANK,
       grades: INITIAL_GRADES,
       attendance: INITIAL_ATTENDANCE,
+      leaveRequests: INITIAL_LEAVE_REQUESTS,
       teacherAttendance: INITIAL_TEACHER_ATTENDANCE,
       notifications: INITIAL_NOTIFICATIONS,
       aiStudentMessages: INITIAL_AI_CHAT_STUDENT,
@@ -833,8 +955,10 @@ function saveState(state: AppState) {
       submissions: state.submissions,
       exams: state.exams,
       examAttempts: state.examAttempts,
+      questionBank: state.questionBank,
       grades: state.grades,
       attendance: state.attendance,
+      leaveRequests: state.leaveRequests,
       teacherAttendance: state.teacherAttendance,
       notifications: state.notifications,
       aiStudentMessages: state.aiStudentMessages,

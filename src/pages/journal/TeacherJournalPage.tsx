@@ -329,101 +329,194 @@ export const TeacherJournalPage: React.FC = () => {
         </div>
       </div>
 
-      {/* Journal Table List */}
+      {/* Journal List: Balanced Desktop Table + Stacked Mobile Cards */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs border-collapse">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
-                <th className="py-3.5 px-4 w-12 text-center">No</th>
-                <th className="py-3.5 px-4">Tanggal & Jam</th>
-                <th className="py-3.5 px-4">Rombel & Mapel</th>
-                <th className="py-3.5 px-4">Materi Pembelajaran</th>
-                <th className="py-3.5 px-4">Aktivitas KBM & Media</th>
-                <th className="py-3.5 px-4 text-center">Presensi Siswa</th>
-                <th className="py-3.5 px-4 text-center">Status</th>
-                <th className="py-3.5 px-4 text-center">Aksi</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {filteredJournals.length === 0 ? (
-                <tr>
-                  <td colSpan={8} className="py-12 text-center text-slate-400">
-                    <BookOpen className="w-8 h-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-semibold text-slate-600">Belum ada catatan jurnal mengajar pada filter ini</p>
-                    <p className="text-[11px] mt-1">Klik tombol 'Isi Jurnal Mengajar Baru' untuk mendokumentasikan KBM.</p>
-                  </td>
-                </tr>
-              ) : (
-                filteredJournals.map((item, idx) => (
-                  <tr key={item.id} className="hover:bg-slate-50 transition-colors">
-                    <td className="py-4 px-4 text-center font-medium text-slate-400">
-                      {idx + 1}
-                    </td>
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <p className="font-bold text-slate-900">{item.dayName}, {item.journalDate}</p>
+        {filteredJournals.length === 0 ? (
+          <div className="py-12 px-4 text-center text-slate-400">
+            <BookOpen className="w-8 h-8 mx-auto mb-2 opacity-40" />
+            <p className="font-semibold text-slate-600 text-xs">
+              Belum ada catatan jurnal mengajar pada filter ini
+            </p>
+            <p className="text-[11px] mt-1">
+              Klik tombol &apos;Isi Jurnal Mengajar Baru&apos; untuk mendokumentasikan KBM.
+            </p>
+          </div>
+        ) : (
+          <>
+            {/* Mobile Card View */}
+            <div className="md:hidden divide-y divide-slate-100">
+              {filteredJournals.map((item, idx) => (
+                <div key={item.id} className="p-4 space-y-2.5 text-xs">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-1.5 mb-1">
+                        <span className="text-[10px] font-bold text-slate-400">#{idx + 1}</span>
+                        <Badge variant="primary" size="sm">
+                          {item.className}
+                        </Badge>
+                        <span className="font-semibold text-slate-800">{item.subjectName}</span>
+                      </div>
+                      <p className="font-bold text-slate-900">
+                        {item.dayName}, {item.journalDate}
+                      </p>
                       <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5">
-                        <Clock className="w-3 h-3 text-slate-400" />
+                        <Clock className="w-3 h-3 text-slate-400 shrink-0" />
                         <span>{item.periodTime}</span>
                       </p>
-                    </td>
-                    <td className="py-4 px-4 whitespace-nowrap">
-                      <Badge variant="primary" size="sm" className="mb-1">
-                        {item.className}
-                      </Badge>
-                      <p className="font-semibold text-slate-800">{item.subjectName}</p>
-                      <p className="text-[10px] text-slate-400">Pendidik: {item.teacherName}</p>
-                    </td>
-                    <td className="py-4 px-4">
-                      <p className="font-bold text-slate-900 leading-snug">{item.materialTopic}</p>
-                      {item.notes && (
-                        <p className="text-[11px] text-slate-500 italic mt-0.5">Catatan: {item.notes}</p>
+                    </div>
+                    <Badge variant={item.status === 'selesai' ? 'success' : 'warning'} size="sm">
+                      {item.status.toUpperCase()}
+                    </Badge>
+                  </div>
+
+                  <div className="space-y-1">
+                    <p className="font-bold text-slate-900 leading-snug">{item.materialTopic}</p>
+                    <p className="text-[11px] text-slate-600 leading-relaxed">
+                      {item.activityDescription}
+                    </p>
+                    <p className="text-[11px] text-[#142B50] font-medium">
+                      Media: {item.learningMedia}
+                    </p>
+                    {item.notes && (
+                      <p className="text-[11px] text-slate-500 italic">Catatan: {item.notes}</p>
+                    )}
+                  </div>
+
+                  <div className="flex items-center justify-between pt-2 border-t border-slate-100">
+                    <div className="text-[11px]">
+                      <span className="font-bold text-emerald-700">{item.presentCount} Hadir</span>
+                      <span className="text-slate-400 mx-1.5">|</span>
+                      <span className="text-slate-500">{item.absentCount} Tidak Hadir</span>
+                      {item.attendanceNotes && (
+                        <p className="text-[10px] text-amber-700 mt-0.5">{item.attendanceNotes}</p>
                       )}
-                    </td>
-                    <td className="py-4 px-4 max-w-xs">
-                      <p className="text-slate-700 leading-relaxed text-[11px] line-clamp-2">
-                        {item.activityDescription}
-                      </p>
-                      <span className="text-[10px] text-blue-600 font-medium block mt-1">
-                        Media: {item.learningMedia}
-                      </span>
-                    </td>
-                    <td className="py-4 px-4 text-center whitespace-nowrap">
-                      <p className="font-bold text-emerald-700">{item.presentCount} Hadir</p>
-                      <p className="text-[10px] text-slate-400">{item.absentCount} Tidak Hadir</p>
-                      <span className="text-[10px] text-amber-600 block mt-0.5">{item.attendanceNotes}</span>
-                    </td>
-                    <td className="py-4 px-4 text-center">
-                      <Badge variant={item.status === 'selesai' ? 'success' : 'warning'} size="sm">
-                        {item.status.toUpperCase()}
-                      </Badge>
-                    </td>
-                    <td className="py-4 px-4 text-center">
-                      <div className="flex items-center justify-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => handleOpenEdit(item)}
-                          className="p-1.5 rounded-lg text-slate-500 hover:text-blue-600 hover:bg-blue-50 transition-colors"
-                          title="Edit Jurnal"
-                        >
-                          <Edit3 className="w-4 h-4" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => handleDelete(item.id, item.materialTopic)}
-                          className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                          title="Hapus Jurnal"
-                        >
-                          <Trash2 className="w-4 h-4" />
-                        </button>
-                      </div>
-                    </td>
+                    </div>
+                    <div className="flex items-center gap-1 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => handleOpenEdit(item)}
+                        className="p-2 rounded-lg text-slate-500 hover:text-[#142B50] hover:bg-slate-100 cursor-pointer"
+                        title="Edit Jurnal"
+                        aria-label={`Edit jurnal ${item.materialTopic}`}
+                      >
+                        <Edit3 className="w-4 h-4" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDelete(item.id, item.materialTopic)}
+                        className="p-2 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 cursor-pointer"
+                        title="Hapus Jurnal"
+                        aria-label={`Hapus jurnal ${item.materialTopic}`}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              ))}
+            </div>
+
+            {/* Desktop / Laptop Balanced Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full table-fixed text-left text-xs border-collapse">
+                <thead>
+                  <tr className="bg-slate-50 border-b border-slate-200 text-slate-500 uppercase text-[10px] tracking-wider">
+                    <th className="py-3 px-2.5 w-10 text-center">No</th>
+                    <th className="py-3 px-3 w-[195px]">Jadwal & Kelas</th>
+                    <th className="py-3 px-3">Materi & Aktivitas KBM</th>
+                    <th className="py-3 px-3 w-[145px]">Presensi Siswa</th>
+                    <th className="py-3 px-2.5 w-[92px] text-center">Status</th>
+                    <th className="py-3 px-2.5 w-[80px] text-center">Aksi</th>
                   </tr>
-                ))
-              )}
-            </tbody>
-          </table>
-        </div>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {filteredJournals.map((item, idx) => (
+                    <tr key={item.id} className="hover:bg-slate-50/70 transition-colors">
+                      <td className="py-3.5 px-2.5 text-center font-medium text-slate-400 align-top">
+                        {idx + 1}
+                      </td>
+                      <td className="py-3.5 px-3 align-top space-y-1.5">
+                        <div>
+                          <p className="font-bold text-slate-900 leading-snug">
+                            {item.dayName}, {item.journalDate}
+                          </p>
+                          <p className="text-[11px] text-slate-500 flex items-center gap-1 mt-0.5 leading-snug">
+                            <Clock className="w-3 h-3 text-slate-400 shrink-0" />
+                            <span>{item.periodTime}</span>
+                          </p>
+                        </div>
+                        <div className="pt-1 flex flex-wrap items-center gap-1.5">
+                          <Badge variant="primary" size="sm">
+                            {item.className}
+                          </Badge>
+                          <span className="font-semibold text-slate-800 text-[11px]">
+                            {item.subjectName}
+                          </span>
+                        </div>
+                        <p className="text-[10px] text-slate-400 leading-snug truncate" title={item.teacherName}>
+                          {item.teacherName}
+                        </p>
+                      </td>
+                      <td className="py-3.5 px-3 align-top space-y-1.5">
+                        <p className="font-bold text-slate-900 leading-snug">
+                          {item.materialTopic}
+                        </p>
+                        <p className="text-[11px] text-slate-600 leading-relaxed line-clamp-2">
+                          {item.activityDescription}
+                        </p>
+                        <p className="text-[11px] text-[#142B50] font-medium leading-snug">
+                          <span className="text-slate-500 font-normal">Media: </span>
+                          {item.learningMedia}
+                        </p>
+                        {item.notes && (
+                          <p className="text-[11px] text-slate-500 italic leading-snug line-clamp-2">
+                            Catatan: {item.notes}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-3 align-top space-y-0.5">
+                        <p className="font-bold text-emerald-700">{item.presentCount} Hadir</p>
+                        <p className="text-[11px] text-slate-500">{item.absentCount} Tidak Hadir</p>
+                        {item.attendanceNotes && (
+                          <p className="text-[10px] text-amber-700 leading-snug pt-0.5">
+                            {item.attendanceNotes}
+                          </p>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-2.5 text-center align-top">
+                        <Badge variant={item.status === 'selesai' ? 'success' : 'warning'} size="sm">
+                          {item.status.toUpperCase()}
+                        </Badge>
+                      </td>
+                      <td className="py-3.5 px-2.5 text-center align-top">
+                        <div className="flex items-center justify-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => handleOpenEdit(item)}
+                            className="p-1.5 rounded-lg text-slate-500 hover:text-[#142B50] hover:bg-slate-100 transition-colors cursor-pointer"
+                            title="Edit Jurnal"
+                            aria-label={`Edit jurnal ${item.materialTopic}`}
+                          >
+                            <Edit3 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => handleDelete(item.id, item.materialTopic)}
+                            className="p-1.5 rounded-lg text-slate-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                            title="Hapus Jurnal"
+                            aria-label={`Hapus jurnal ${item.materialTopic}`}
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
       </div>
 
       {/* Modal Input / Edit Jurnal Mengajar */}
@@ -637,6 +730,7 @@ export const TeacherJournalPage: React.FC = () => {
         onClose={() => setIsPrintModalOpen(false)}
         title="Rekapitulasi Jurnal Mengajar Guru (Siap Cetak / Supervisi)"
         description="Format lembar kendali KBM resmi untuk dokumen akreditasi dan supervisi Kepala Sekolah."
+        maxWidth="2xl"
       >
         <div className="space-y-4">
           {/* Header Kop Surat Sekolah */}

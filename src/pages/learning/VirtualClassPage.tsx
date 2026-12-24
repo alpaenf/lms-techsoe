@@ -43,23 +43,36 @@ export const VirtualClassPage: React.FC = () => {
       <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
         <div>
           <h1 className="text-xl font-bold text-slate-900 tracking-tight">
-            Kelas Virtual & Mata Pelajaran
+            {currentUser.role === 'kepala'
+              ? 'Supervisi E-Learning & Kelas Virtual'
+              : currentUser.role === 'admin'
+              ? 'E-Learning & Monitoring Kelas Virtual'
+              : 'Kelas Virtual & Mata Pelajaran'}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
-            Ruang belajar terpadu: akses materi, tugas, diskusi interaktif, dan evaluasi pembelajaran.
+            {currentUser.role === 'kepala' || currentUser.role === 'admin'
+              ? 'Akses read-only untuk meninjau materi dokumen, tautan video YouTube/Google Drive guru, dan pengumpulan tugas siswa.'
+              : 'Ruang belajar terpadu: akses materi, tugas, diskusi interaktif, dan evaluasi pembelajaran.'}
           </p>
         </div>
 
-        {currentUser.role === 'admin' && (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => navigate('/admin/classes')}
-            leftIcon={<PlusCircle className="w-4 h-4" />}
-          >
-            Kelola Kelas & Guru
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {(currentUser.role === 'kepala' || currentUser.role === 'admin') && (
+            <Badge variant="default" size="md">
+              Mode Read-Only
+            </Badge>
+          )}
+          {currentUser.role === 'admin' && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => navigate('/admin/classes')}
+              leftIcon={<PlusCircle className="w-4 h-4" />}
+            >
+              Kelola Kelas & Guru
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Filter and Search Bar */}

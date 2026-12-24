@@ -16,6 +16,7 @@ import { useStore } from '../../store/useStore';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
+import { getUploadedFileUrl } from '../../utils/fileStorage';
 
 export const CBTExamPage: React.FC = () => {
   const { examId } = useParams<{ examId: string }>();
@@ -36,6 +37,7 @@ export const CBTExamPage: React.FC = () => {
   const [timeLeftSeconds, setTimeLeftSeconds] = useState(exam.durationMinutes * 60);
   const [confirmModalOpen, setConfirmModalOpen] = useState(false);
   const [autosaveIndicator, setAutosaveIndicator] = useState(false);
+  const [questionImageUrl, setQuestionImageUrl] = useState('');
 
   // Countdown timer effect (only runs for active student exam session)
   useEffect(() => {
@@ -62,6 +64,20 @@ export const CBTExamPage: React.FC = () => {
   };
 
   const currentQuestion = exam.questions[currentIndex];
+
+  useEffect(() => {
+    let active = true;
+    if (!currentQuestion?.imageStorageKey && !currentQuestion?.imageUrl) {
+      setQuestionImageUrl('');
+      return;
+    }
+    getUploadedFileUrl(currentQuestion.imageStorageKey, currentQuestion.imageUrl).then((url) => {
+      if (active) setQuestionImageUrl(url);
+    });
+    return () => {
+      active = false;
+    };
+  }, [currentQuestion?.id, currentQuestion?.imageStorageKey, currentQuestion?.imageUrl]);
 
   const handleSelectAnswer = (optionKey: string) => {
     setAnswers((prev) => ({
@@ -264,8 +280,15 @@ export const CBTExamPage: React.FC = () => {
             </div>
 
             {/* Question Text */}
-            <div className="text-sm sm:text-base text-slate-800 font-medium leading-relaxed mb-6">
-              {currentQuestion.questionText}
+            <div className="text-sm sm:text-base text-slate-800 font-medium leading-relaxed mb-6 space-y-4">
+              <p>{currentQuestion.questionText}</p>
+              {questionImageUrl && (
+                <img
+                  src={questionImageUrl}
+                  alt={currentQuestion.imageName || `Gambar soal ${currentIndex + 1}`}
+                  className="max-h-72 w-auto max-w-full rounded-xl border border-slate-200 object-contain bg-slate-50"
+                />
+              )}
             </div>
 
             {/* Answer Options */}

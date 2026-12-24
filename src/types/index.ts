@@ -61,6 +61,14 @@ export interface DiscussionComment {
   createdAt: string;
 }
 
+export interface FileAttachment {
+  name: string;
+  size: string;
+  url: string;
+  mimeType?: string;
+  storageKey?: string;
+}
+
 export interface LearningMaterial {
   id: string;
   subjectId: string;
@@ -70,10 +78,13 @@ export interface LearningMaterial {
   chapter: string;
   meetingNumber: number;
   type: 'pdf' | 'video' | 'article' | 'presentation';
+  materialCategory?: 'document' | 'link' | 'text';
   summary: string;
   content: string;
   fileUrl?: string;
+  fileAttachment?: FileAttachment;
   videoUrl?: string;
+  externalUrl?: string;
   durationMinutes: number;
   publishedAt: string;
   isCompletedByStudent?: boolean;
@@ -121,7 +132,8 @@ export interface Assignment {
   dueDate: string;
   createdAt: string;
   maxScore: number;
-  attachments?: { name: string; size: string; url: string }[];
+  submissionType?: 'file' | 'video' | 'both';
+  attachments?: FileAttachment[];
   status: 'published' | 'draft';
 }
 
@@ -133,7 +145,8 @@ export interface AssignmentSubmission {
   studentNis: string;
   submittedAt: string;
   status: 'submitted' | 'late' | 'graded';
-  fileAttachment?: { name: string; size: string; url: string };
+  fileAttachment?: FileAttachment;
+  videoUrl?: string;
   studentNotes?: string;
   score?: number;
   feedback?: string;
@@ -148,6 +161,8 @@ export interface CBTQuestion {
   questionText: string;
   codeSnippet?: string;
   imageUrl?: string;
+  imageStorageKey?: string;
+  imageName?: string;
   options?: { key: string; text: string }[];
   correctAnswer: string;
   explanation: string;
@@ -217,6 +232,26 @@ export interface AttendanceRecord {
   status: 'hadir' | 'izin' | 'sakit' | 'alfa';
   checkInTime?: string;
   notes?: string;
+  leaveAttachment?: FileAttachment;
+}
+
+export interface StudentLeaveRequest {
+  id: string;
+  studentId: string;
+  studentName: string;
+  studentNis?: string;
+  classId: string;
+  className: string;
+  type: 'sakit' | 'izin';
+  startDate: string;
+  endDate: string;
+  reason: string;
+  attachment?: FileAttachment;
+  status: 'pending' | 'approved' | 'rejected';
+  createdAt: string;
+  reviewedBy?: string;
+  reviewedAt?: string;
+  reviewNotes?: string;
 }
 
 export interface TeacherAttendanceRecord {

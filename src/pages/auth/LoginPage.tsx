@@ -116,21 +116,24 @@ export const LoginPage: React.FC = () => {
                 <label className="block text-[10px] font-bold text-blue-200 uppercase tracking-wider mb-2">
                   Pilih Role Demo (1-Click Switch):
                 </label>
-                <div className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-1.5">
-                  {(Object.keys(roleCredentials) as UserRole[]).map((r) => {
+                <div className="grid grid-cols-1 min-[360px]:grid-cols-2 sm:grid-cols-3 md:grid-cols-1 gap-2">
+                  {(Object.keys(roleCredentials) as UserRole[]).map((r, idx, arr) => {
                     const isSelected = selectedRole === r;
+                    const isLastOdd = idx === arr.length - 1;
                     return (
                       <button
                         key={r}
                         type="button"
                         onClick={() => handleSelectRole(r)}
-                        className={`w-full text-left px-3 py-2.5 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-between min-h-[44px] md:min-h-0 ${
+                        className={`w-full text-left px-3.5 py-2.5 rounded-xl text-xs transition-all cursor-pointer flex items-center justify-between gap-2 min-h-[44px] md:min-h-[42px] ${
+                          isLastOdd ? 'min-[360px]:col-span-2 sm:col-span-1' : ''
+                        } ${
                           isSelected
                             ? 'bg-white text-[#142B50] font-bold shadow-sm ring-2 ring-white/30'
                             : 'bg-white/10 hover:bg-white/20 text-blue-100 font-medium'
                         }`}
                       >
-                        <span className="truncate pr-1">{roleCredentials[r].label}</span>
+                        <span className="leading-snug">{roleCredentials[r].label}</span>
                         {isSelected && <Check className="w-3.5 h-3.5 text-[#142B50] shrink-0" />}
                       </button>
                     );

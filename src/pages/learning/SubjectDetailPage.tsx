@@ -13,19 +13,36 @@ import {
   Calendar,
   MapPin,
   Send,
+  Pencil,
+  Video,
+  Globe,
+  ShieldCheck,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
+import { LearningMaterial } from '../../types';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
+import { MaterialFormModal } from '../../components/learning/MaterialFormModal';
 
 export const SubjectDetailPage: React.FC = () => {
   const { subjectId } = useParams<{ subjectId: string }>();
   const navigate = useNavigate();
-  const { subjects, materials, assignments, exams, users, currentUser } = useStore();
+  const { subjects, materials, assignments, exams, users, currentUser, addMaterial, updateMaterial } = useStore();
 
   const [activeTab, setActiveTab] = useState<'materi' | 'tugas' | 'ujian' | 'diskusi' | 'siswa'>('materi');
+  const [isMaterialModalOpen, setIsMaterialModalOpen] = useState(false);
+  const [editingMaterial, setEditingMaterial] = useState<LearningMaterial | null>(null);
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
   const [discussionInput, setDiscussionInput] = useState('');
+
+  const isTeacher = currentUser.role === 'guru';
+  const isSupervisor = currentUser.role === 'admin' || currentUser.role === 'kepala';
+
+  const triggerToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => setToastMsg(null), 3000);
+  };
   const [forumPosts, setForumPosts] = useState([
     {
       id: 'post-1',
@@ -66,8 +83,26 @@ export const SubjectDetailPage: React.FC = () => {
     setDiscussionInput('');
   };
 
+  const handleSaveMaterial = (data: Omit<LearningMaterial, 'id' | 'comments'>) => {
+    if (editingMaterial) {
+      updateMaterial(editingMaterial.id, data);
+      triggerToast(`Materi "${data.title}" berhasil diperbarui.`);
+    } else {
+      addMaterial(data);
+      triggerToast(`Materi "${data.title}" berhasil ditambahkan.`);
+    }
+    setEditingMaterial(null);
+  };
+
   return (
     <div className="space-y-6">
+      {toastMsg && (
+        <div className="fixed bottom-6 right-6 z-50 bg-[#142B50] text-white px-4 py-3 rounded-xl shadow-lg flex items-center gap-2.5 text-xs">
+          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+
       <Breadcrumb
         items={[
           { label: 'Kelas Virtual', href: '/virtual-classes' },
@@ -163,52 +198,115 @@ export const SubjectDetailPage: React.FC = () => {
         {/* Tab 1: Materi */}
         {activeTab === 'materi' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h2 className="text-sm font-bold text-slate-800">
-                Alur Materi Pertemuan Pembelajaran
-              </h2>
-              {currentUser.role === 'guru' && (
+            <div className="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+              <div>
+                <h2 className="text-sm font-bold text-slate-800">
+                  Alur Materi Pertemuan Pembelajaran
+                </h2>
+                {isSupervisor && (
+                  <p className="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
+                    <ShieldCheck className="w-3.5 h-3.5 text-[#142B50]" />
+                    <span>Akses supervisi read-only: klik materi untuk pratinjau dokumen atau putar video.</span>
+                  </p>
+                )}
+              </div>
+              {isTeacher && (
                 <Button
                   variant="primary"
                   size="sm"
-                  onClick={() => navigate('/ai/teaching')}
+                  onClick={() => {
+                    setEditingMaterial(null);
+                    setIsMaterialModalOpen(true);
+                  }}
                   leftIcon={<PlusCircle className="w-4 h-4" />}
                 >
-                  Buat Materi Baru
+                  Tambah Materi
                 </Button>
               )}
             </div>
 
             <div className="space-y-3">
-              {subjectMaterials.map((mat) => (
-                <div
-                  key={mat.id}
-                  onClick={() => navigate(`/materials/${mat.id}`)}
-                  className="p-4 rounded-xl border border-slate-200 hover:border-[#142B50] hover:bg-slate-50 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
-                >
-                  <div className="flex items-start gap-3">
-                    <div className="w-10 h-10 rounded-lg bg-[#EAF0F8] text-[#142B50] flex items-center justify-center shrink-0 font-bold text-xs mt-0.5">
-                      P{mat.meetingNumber}
-                    </div>
-                    <div>
-                      <h3 className="text-xs font-bold text-slate-900">{mat.title}</h3>
-                      <p className="text-[11px] text-slate-500 mt-0.5">{mat.chapter}</p>
-                      <p className="text-xs text-slate-600 mt-1 line-clamp-1">{mat.summary}</p>
-                    </div>
-                  </div>
+              {subjectMaterials.length === 0 ? (
+                <p className="text-xs text-slate-400 py-8 text-center">
+                  Belum ada materi yang diunggah pada mata pelajaran ini.
+                </p>
+              ) : (
+                subjectMaterials.map((mat) => {
+                  const isDoc = mat.materialCategory === 'document' || !!mat.fileAttachment || mat.type === 'pdf' || mat.type === 'presentation';
+                  const isVideo = mat.type === 'video' || (!!mat.videoUrl && mat.videoUrl.includes('embed'));
+                  const isLink = mat.materialCategory === 'link' || !!mat.externalUrl;
 
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-[11px] text-slate-400 font-medium">
-                      {mat.durationMinutes} Menit
-                    </span>
-                    {mat.isCompletedByStudent ? (
-                      <Badge variant="success">Selesai Dibaca</Badge>
-                    ) : (
-                      <Badge variant="default">Belum Selesai</Badge>
-                    )}
-                  </div>
-                </div>
-              ))}
+                  return (
+                    <div
+                      key={mat.id}
+                      onClick={() => navigate(`/materials/${mat.id}`)}
+                      className="p-4 rounded-xl border border-slate-200 hover:border-[#142B50] hover:bg-slate-50 transition-all flex flex-col sm:flex-row sm:items-center justify-between gap-3 cursor-pointer"
+                    >
+                      <div className="flex items-start gap-3 min-w-0">
+                        <div className="w-10 h-10 rounded-lg bg-[#EAF0F8] text-[#142B50] flex items-center justify-center shrink-0 font-bold text-xs mt-0.5">
+                          P{mat.meetingNumber}
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <h3 className="text-xs font-bold text-slate-900">{mat.title}</h3>
+                            {isDoc && (
+                              <Badge variant="default" size="sm">
+                                <span className="inline-flex items-center gap-1">
+                                  <FileText className="w-3 h-3" /> Dokumen
+                                </span>
+                              </Badge>
+                            )}
+                            {isVideo && (
+                              <Badge variant="primary" size="sm">
+                                <span className="inline-flex items-center gap-1">
+                                  <Video className="w-3 h-3" /> Video
+                                </span>
+                              </Badge>
+                            )}
+                            {!isVideo && isLink && (
+                              <Badge variant="default" size="sm">
+                                <span className="inline-flex items-center gap-1">
+                                  <Globe className="w-3 h-3" /> Tautan
+                                </span>
+                              </Badge>
+                            )}
+                          </div>
+                          <p className="text-[11px] text-slate-500 mt-0.5">{mat.chapter}</p>
+                          <p className="text-xs text-slate-600 mt-1 line-clamp-1">{mat.summary}</p>
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        <span className="text-[11px] text-slate-400 font-medium">
+                          {mat.durationMinutes} Menit
+                        </span>
+                        {isTeacher && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setEditingMaterial(mat);
+                              setIsMaterialModalOpen(true);
+                            }}
+                            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 cursor-pointer"
+                            aria-label={`Edit materi ${mat.title}`}
+                          >
+                            <Pencil className="w-3 h-3" />
+                            <span>Edit</span>
+                          </button>
+                        )}
+                        {currentUser.role === 'siswa' && (
+                          mat.isCompletedByStudent ? (
+                            <Badge variant="success">Selesai Dibaca</Badge>
+                          ) : (
+                            <Badge variant="default">Belum Selesai</Badge>
+                          )
+                        )}
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
           </div>
         )}
@@ -399,6 +497,19 @@ export const SubjectDetailPage: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Add / Edit Material Modal (Guru Only) */}
+      <MaterialFormModal
+        isOpen={isMaterialModalOpen}
+        onClose={() => {
+          setIsMaterialModalOpen(false);
+          setEditingMaterial(null);
+        }}
+        subject={subject}
+        initialMaterial={editingMaterial}
+        nextMeetingNumber={subjectMaterials.length + 1}
+        onSave={handleSaveMaterial}
+      />
     </div>
   );
 };

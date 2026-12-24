@@ -26,13 +26,20 @@ import {
   ShieldCheck,
   Camera,
   Check,
+  Eye,
+  Upload,
+  X,
+  XCircle,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
-import { AttendanceRecord, TeacherAttendanceRecord } from '../../types';
+import { AttendanceRecord, FileAttachment, TeacherAttendanceRecord } from '../../types';
 import { Button } from '../../components/common/Button';
 import { Badge } from '../../components/common/Badge';
 import { Modal } from '../../components/common/Modal';
 import { Breadcrumb } from '../../components/common/Breadcrumb';
+import { FilePreviewModal } from '../../components/common/FilePreviewModal';
+import { LEAVE_LETTER_EXTENSIONS, MAX_UPLOAD_SIZE_MB, validateFileUpload } from '../../utils/media';
+import { saveUploadedFile } from '../../utils/fileStorage';
 
 // Clean SVG QR Code Component for Teacher Projection Screen
 const QRCodeDisplay: React.FC<{ code: string; size?: number }> = ({ code, size = 180 }) => {
@@ -111,6 +118,9 @@ export const AttendancePage: React.FC = () => {
     attendance,
     markAttendance,
     studentSelfCheckIn,
+    leaveRequests,
+    submitStudentLeaveRequest,
+    reviewLeaveRequest,
     teacherAttendance,
     markTeacherAttendance,
     teacherCheckIn,
@@ -124,11 +134,12 @@ export const AttendancePage: React.FC = () => {
   const isTeacher = currentUser.role === 'guru';
   const isAdminOrPrincipal = currentUser.role === 'admin' || currentUser.role === 'kepala';
 
-  const [activeTab, setActiveTab] = useState<'siswa' | 'guru' | 'mandiri' | 'rekap'>('siswa');
+  const [activeTab, setActiveTab] = useState<'siswa' | 'guru' | 'izin' | 'mandiri' | 'rekap'>('siswa');
   const [selectedClassId, setSelectedClassId] = useState('class-xi-mipa-1');
   const [selectedDate, setSelectedDate] = useState('2026-11-18');
   const [currentTime, setCurrentTime] = useState('');
   const [toastMsg, setToastMsg] = useState<string | null>(null);
+  const [previewLeaveAttachment, setPreviewLeaveAttachment] = useState<FileAttachment | null>(null);
 
   // Modals
   const [isLeaveModalOpen, setIsLeaveModalOpen] = useState(false);
@@ -141,6 +152,9 @@ export const AttendancePage: React.FC = () => {
   const [studentLeaveStartDate, setStudentLeaveStartDate] = useState('2026-11-19');
   const [studentLeaveEndDate, setStudentLeaveEndDate] = useState('2026-11-19');
   const [studentLeaveReason, setStudentLeaveReason] = useState('Demam tinggi dan disarankan dokter beristirahat di rumah');
+  const [studentLeaveAttachment, setStudentLeaveAttachment] = useState<FileAttachment | undefined>(undefined);
+  const [studentLeaveUploadError, setStudentLeaveUploadError] = useState('');
+  const [isLeaveUploading, setIsLeaveUploading] = useState(false);
 
   // Teacher 100-Meter Radius Geofencing States
   const [teacherDistance, setTeacherDistance] = useState<number>(38); // distance in meters, threshold max 100m
@@ -262,11 +276,65 @@ export const AttendancePage: React.FC = () => {
     setTimeout(() => setCopiedCodeToast(false), 2000);
   };
 
+  const handleLeaveFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setStudentLeaveUploadError('');
+    const validation = validateFileUpload(file, LEAVE_LETTER_EXTENSIONS, MAX_UPLOAD_SIZE_MB);
+    if (!validation.valid) {
+      setStudentLeaveUploadError(validation.error || 'Berkas lampiran tidak valid.');
+      e.target.value = '';
+      return;
+    }
+
+    setIsLeaveUploading(true);
+    try {
+      const saved = await saveUploadedFile(file, 'leave-letters');
+      setStudentLeaveAttachment(saved);
+    } catch {
+      setStudentLeaveUploadError('Gagal menyimpan lampiran. Silakan coba lagi.');
+    } finally {
+      setIsLeaveUploading(false);
+    }
+  };
+
   // Student leave submit
   const handleStudentSubmitLeave = (e: React.FormEvent) => {
     e.preventDefault();
+    const targetStudentId = isStudent ? currentUser.id : currentUser.childStudentId || 'user-siswa-1';
+    const targetStudentName = isStudent
+      ? currentUser.name
+      : users.find((u) => u.id === targetStudentId)?.name || 'Ahmad Rizky Pratama';
+    const targetClassId = currentUser.classId || 'class-xi-mipa-1';
+    const targetClassName = currentUser.className || 'XI MIPA 1';
+
+    submitStudentLeaveRequest({
+      studentId: targetStudentId,
+      studentName: targetStudentName,
+      studentNis: currentUser.identifierNumber,
+      classId: targetClassId,
+      className: targetClassName,
+      type: studentLeaveType,
+      startDate: studentLeaveStartDate,
+      endDate: studentLeaveEndDate,
+      reason: studentLeaveReason.trim(),
+      attachment: studentLeaveAttachment,
+    });
+
+    setStudentLeaveAttachment(undefined);
+    setStudentLeaveUploadError('');
     setIsStudentLeaveModalOpen(false);
-    triggerToast(`Surat permohonan ${studentLeaveType === 'sakit' ? 'izin sakit' : 'izin'} berhasil diajukan ke Wali Kelas.`);
+    triggerToast(`Surat permohonan ${studentLeaveType === 'sakit' ? 'izin sakit' : 'izin'} berhasil diajukan ke Wali Kelas & Admin.`);
+  };
+
+  const handleReviewLeave = (id: string, status: 'approved' | 'rejected') => {
+    reviewLeaveRequest(id, status);
+    triggerToast(
+      status === 'approved'
+        ? 'Surat izin disetujui dan status presensi siswa telah diperbarui.'
+        : 'Surat izin telah ditolak.'
+    );
   };
 
   // Teacher check-in & check-out with 100m geofencing radius validation
@@ -701,6 +769,95 @@ export const AttendancePage: React.FC = () => {
           </div>
         </div>
 
+        {/* Riwayat Pengajuan Surat Izin Siswa / Anak */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-sm space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+              <h3 className="text-sm font-bold text-slate-900">
+                Riwayat Pengajuan Surat Izin / Sakit
+              </h3>
+              <p className="text-xs text-slate-500">
+                Pantau status verifikasi surat izin yang diajukan beserta lampirannya.
+              </p>
+            </div>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => setIsStudentLeaveModalOpen(true)}
+              leftIcon={<PlusCircle className="w-3.5 h-3.5" />}
+            >
+              Ajukan Baru
+            </Button>
+          </div>
+
+          {(() => {
+            const targetId = isStudent ? currentUser.id : currentUser.childStudentId || 'user-siswa-1';
+            const myLeaves = leaveRequests.filter((r) => r.studentId === targetId);
+            if (myLeaves.length === 0) {
+              return (
+                <p className="text-xs text-slate-400 py-6 text-center">
+                  Belum ada pengajuan surat izin atau sakit.
+                </p>
+              );
+            }
+            return (
+              <div className="space-y-3">
+                {myLeaves.map((lv) => (
+                  <div
+                    key={lv.id}
+                    className="p-4 rounded-xl border border-slate-200 bg-slate-50/70 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs"
+                  >
+                    <div className="space-y-1 min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <Badge variant={lv.type === 'sakit' ? 'warning' : 'primary'} size="sm">
+                          {lv.type === 'sakit' ? 'Sakit' : 'Izin'}
+                        </Badge>
+                        <Badge
+                          variant={
+                            lv.status === 'approved'
+                              ? 'success'
+                              : lv.status === 'rejected'
+                              ? 'danger'
+                              : 'default'
+                          }
+                          size="sm"
+                        >
+                          {lv.status === 'approved'
+                            ? 'Disetujui'
+                            : lv.status === 'rejected'
+                            ? 'Ditolak'
+                            : 'Menunggu Verifikasi'}
+                        </Badge>
+                        <span className="text-slate-500 font-medium">
+                          {lv.startDate} s.d. {lv.endDate}
+                        </span>
+                      </div>
+                      <p className="text-slate-700 leading-relaxed">{lv.reason}</p>
+                      {lv.reviewedBy && (
+                        <p className="text-[10px] text-slate-400">
+                          Diverifikasi oleh: {lv.reviewedBy}
+                        </p>
+                      )}
+                    </div>
+
+                    {lv.attachment && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPreviewLeaveAttachment(lv.attachment || null)}
+                        leftIcon={<Eye className="w-3.5 h-3.5" />}
+                        className="shrink-0 bg-white"
+                      >
+                        Pratinjau Lampiran
+                      </Button>
+                    )}
+                  </div>
+                ))}
+              </div>
+            );
+          })()}
+        </div>
+
         {/* Modal Permohonan Izin / Sakit Siswa */}
         <Modal
           isOpen={isStudentLeaveModalOpen}
@@ -774,13 +931,68 @@ export const AttendancePage: React.FC = () => {
               />
             </div>
 
-            <div className="p-3 rounded-lg bg-slate-50 border border-dashed border-slate-300 text-center">
-              <p className="text-[11px] text-slate-500 font-medium">
-                Lampiran Surat Dokter / Surat Izin Orang Tua (.pdf / .jpg)
-              </p>
-              <span className="text-[10px] text-slate-400 block mt-0.5">
-                surat_keterangan_dokter_18nov2026.pdf (Tersimulasi)
-              </span>
+            <div className="space-y-2">
+              <label htmlFor="leave-file-input" className="block text-xs font-semibold text-slate-700">
+                Lampiran Foto Surat Izin / Surat Dokter (.jpg, .jpeg, .png, .pdf, maks. {MAX_UPLOAD_SIZE_MB}MB)
+              </label>
+              <div className="p-4 rounded-xl bg-slate-50 border-2 border-dashed border-slate-300 text-center space-y-1.5">
+                <Upload className="w-6 h-6 text-slate-400 mx-auto" aria-hidden="true" />
+                <div className="text-xs text-slate-600">
+                  <label
+                    htmlFor="leave-file-input"
+                    className="font-bold text-[#142B50] hover:underline cursor-pointer"
+                  >
+                    Pilih foto surat atau PDF
+                  </label>
+                  <span className="text-slate-500"> (.jpg, .jpeg, .png, .pdf)</span>
+                </div>
+                <input
+                  id="leave-file-input"
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.pdf"
+                  onChange={handleLeaveFileChange}
+                  className="sr-only"
+                />
+                {isLeaveUploading && (
+                  <p className="text-[11px] text-slate-500">Menyimpan lampiran...</p>
+                )}
+              </div>
+
+              {studentLeaveAttachment && (
+                <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 flex items-center justify-between gap-2 text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+                    <span className="font-semibold text-emerald-900 truncate">
+                      {studentLeaveAttachment.name}
+                    </span>
+                    <span className="text-emerald-700 shrink-0">({studentLeaveAttachment.size})</span>
+                  </div>
+                  <div className="flex items-center gap-1 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => setPreviewLeaveAttachment(studentLeaveAttachment)}
+                      className="text-[#142B50] hover:underline font-semibold text-[11px] px-1.5 cursor-pointer"
+                    >
+                      Lihat
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setStudentLeaveAttachment(undefined)}
+                      className="text-emerald-700 hover:text-red-600 p-1 rounded cursor-pointer"
+                      aria-label="Hapus lampiran surat izin"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {studentLeaveUploadError && (
+                <p className="text-xs text-red-600 font-medium flex items-center gap-1.5">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{studentLeaveUploadError}</span>
+                </p>
+              )}
             </div>
 
             <div className="flex justify-end gap-2 pt-3 border-t border-slate-100">
@@ -792,7 +1004,7 @@ export const AttendancePage: React.FC = () => {
               >
                 Batal
               </Button>
-              <Button type="submit" variant="primary" size="sm">
+              <Button type="submit" variant="primary" size="sm" disabled={isLeaveUploading}>
                 Kirim Permohonan ke Wali Kelas
               </Button>
             </div>
@@ -850,6 +1062,14 @@ export const AttendancePage: React.FC = () => {
             </div>
           </div>
         </Modal>
+
+        {/* File Preview Modal (Student/Parent Leave Attachment) */}
+        <FilePreviewModal
+          isOpen={!!previewLeaveAttachment}
+          onClose={() => setPreviewLeaveAttachment(null)}
+          attachment={previewLeaveAttachment}
+          title="Pratinjau Lampiran Surat Izin"
+        />
       </div>
     );
   }
@@ -988,11 +1208,13 @@ export const AttendancePage: React.FC = () => {
           ? [
               { id: 'siswa', label: 'Presensi Siswa per Kelas', icon: <Users className="w-4 h-4" /> },
               { id: 'guru', label: 'Presensi Dewan Guru & Staf', icon: <GraduationCap className="w-4 h-4" /> },
+              { id: 'izin', label: `Surat Izin (${leaveRequests.filter((l) => l.status === 'pending').length} Baru)`, icon: <FileText className="w-4 h-4" /> },
               { id: 'mandiri', label: 'Presensi Mandiri Hari Ini (Live)', icon: <Clock className="w-4 h-4" /> },
               { id: 'rekap', label: 'Statistik & Ringkasan Presensi', icon: <CalendarCheck2 className="w-4 h-4" /> },
             ]
           : [
               { id: 'siswa', label: 'Presensi Siswa per Kelas', icon: <Users className="w-4 h-4" /> },
+              { id: 'izin', label: `Surat Izin (${leaveRequests.filter((l) => l.status === 'pending').length})`, icon: <FileText className="w-4 h-4" /> },
               { id: 'mandiri', label: 'Presensi Mandiri Guru', icon: <Clock className="w-4 h-4" /> },
               { id: 'rekap', label: 'Ringkasan Presensi Rombel', icon: <CalendarCheck2 className="w-4 h-4" /> },
             ]
@@ -1154,7 +1376,37 @@ export const AttendancePage: React.FC = () => {
                         {record?.checkInTime || (currentStatus === 'hadir' ? '06.45 WIB' : '-')}
                       </td>
                       <td className="py-3.5 px-4 text-center text-slate-500 text-[11px]">
-                        {record?.notes || (currentStatus === 'sakit' ? 'Surat dokter terlampir' : 'Tepat Waktu')}
+                        {(() => {
+                          const matchingLeave = leaveRequests.find(
+                            (l) =>
+                              l.studentId === st.id &&
+                              (l.startDate === selectedDate || (selectedDate >= l.startDate && selectedDate <= l.endDate)) &&
+                              l.attachment
+                          );
+                          const att = record?.leaveAttachment || matchingLeave?.attachment;
+                          return (
+                            <div className="flex flex-col items-center gap-1">
+                              <span>
+                                {record?.notes ||
+                                  (matchingLeave
+                                    ? `${matchingLeave.type === 'sakit' ? 'Sakit' : 'Izin'}: ${matchingLeave.reason.slice(0, 32)}...`
+                                    : currentStatus === 'sakit'
+                                    ? 'Surat dokter terlampir'
+                                    : 'Tepat Waktu')}
+                              </span>
+                              {att && (
+                                <button
+                                  type="button"
+                                  onClick={() => setPreviewLeaveAttachment(att)}
+                                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-[#EAF0F8] text-[#142B50] font-semibold text-[10px] hover:bg-blue-100 cursor-pointer"
+                                >
+                                  <Eye className="w-3 h-3" />
+                                  <span>Lihat Lampiran</span>
+                                </button>
+                              )}
+                            </div>
+                          );
+                        })()}
                       </td>
                     </tr>
                   );
@@ -1244,6 +1496,108 @@ export const AttendancePage: React.FC = () => {
               </tbody>
             </table>
           </div>
+        </div>
+      )}
+
+      {/* TAB: SURAT IZIN SISWA (PREVIEW & APPROVAL) */}
+      {activeTab === 'izin' && (
+        <div className="bg-white rounded-b-xl border border-t-0 border-slate-200 p-5 sm:p-6 shadow-sm space-y-5">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-3 border-b border-slate-100">
+            <div>
+              <h2 className="text-sm font-bold text-slate-900">
+                Daftar Pengajuan Surat Izin & Surat Dokter Siswa
+              </h2>
+              <p className="text-xs text-slate-500">
+                Periksa pratinjau lampiran foto/PDF surat izin sebelum menekan tombol Setujui atau Tolak.
+              </p>
+            </div>
+            <Badge variant="default" size="md">
+              Total: {leaveRequests.length} Pengajuan
+            </Badge>
+          </div>
+
+          {leaveRequests.length === 0 ? (
+            <p className="text-xs text-slate-400 py-10 text-center">
+              Belum ada pengajuan surat izin dari siswa.
+            </p>
+          ) : (
+            <div className="space-y-3">
+              {leaveRequests.map((lv) => (
+                <div
+                  key={lv.id}
+                  className="p-4 sm:p-5 rounded-xl border border-slate-200 bg-slate-50/60 flex flex-col lg:flex-row lg:items-center justify-between gap-4"
+                >
+                  <div className="space-y-1.5 min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-sm font-bold text-slate-900">{lv.studentName}</span>
+                      <span className="text-xs text-slate-500 font-medium">{lv.className}</span>
+                      <Badge variant={lv.type === 'sakit' ? 'warning' : 'primary'} size="sm">
+                        {lv.type === 'sakit' ? 'Sakit' : 'Izin'}
+                      </Badge>
+                      <Badge
+                        variant={
+                          lv.status === 'approved'
+                            ? 'success'
+                            : lv.status === 'rejected'
+                            ? 'danger'
+                            : 'default'
+                        }
+                        size="sm"
+                      >
+                        {lv.status === 'approved'
+                          ? 'Disetujui'
+                          : lv.status === 'rejected'
+                          ? 'Ditolak'
+                          : 'Menunggu Verifikasi'}
+                      </Badge>
+                    </div>
+                    <p className="text-xs text-slate-700 leading-relaxed">{lv.reason}</p>
+                    <p className="text-[11px] text-slate-500">
+                      Tanggal: <strong>{lv.startDate}</strong> s.d. <strong>{lv.endDate}</strong>
+                      {lv.reviewedBy ? ` • Diverifikasi oleh ${lv.reviewedBy}` : ''}
+                    </p>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2 shrink-0">
+                    {lv.attachment ? (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPreviewLeaveAttachment(lv.attachment || null)}
+                        leftIcon={<Eye className="w-3.5 h-3.5" />}
+                        className="bg-white"
+                      >
+                        Pratinjau Lampiran
+                      </Button>
+                    ) : (
+                      <span className="text-[11px] text-slate-400 px-2">Tanpa lampiran</span>
+                    )}
+
+                    {lv.status === 'pending' && (
+                      <>
+                        <Button
+                          variant="primary"
+                          size="sm"
+                          onClick={() => handleReviewLeave(lv.id, 'approved')}
+                          leftIcon={<Check className="w-3.5 h-3.5" />}
+                        >
+                          Setujui
+                        </Button>
+                        <Button
+                          variant="danger"
+                          size="sm"
+                          onClick={() => handleReviewLeave(lv.id, 'rejected')}
+                          leftIcon={<XCircle className="w-3.5 h-3.5" />}
+                        >
+                          Tolak
+                        </Button>
+                      </>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
       )}
 
@@ -1702,6 +2056,14 @@ export const AttendancePage: React.FC = () => {
           </div>
         </div>
       </Modal>
+
+      {/* File Preview Modal (Teacher / Admin / Principal Leave Attachment) */}
+      <FilePreviewModal
+        isOpen={!!previewLeaveAttachment}
+        onClose={() => setPreviewLeaveAttachment(null)}
+        attachment={previewLeaveAttachment}
+        title="Pratinjau Lampiran Surat Izin Siswa"
+      />
     </div>
   );
 };

@@ -10,6 +10,9 @@ import {
   AlertCircle,
   ArrowRight,
   User,
+  Upload,
+  Video,
+  Layers,
 } from 'lucide-react';
 import { useStore } from '../../store/useStore';
 import { Assignment } from '../../types';
@@ -32,6 +35,15 @@ export const AssignmentListPage: React.FC = () => {
   const [subjectId, setSubjectId] = useState(subjects[0]?.id || 'subj-info-xi');
   const [description, setDescription] = useState('');
   const [dueDate, setDueDate] = useState('2026-11-30T23:59');
+  const [submissionType, setSubmissionType] = useState<'file' | 'video' | 'both'>('both');
+
+  const isSupervisor = currentUser.role === 'admin' || currentUser.role === 'kepala';
+
+  const getSubmissionTypeLabel = (type?: Assignment['submissionType']) => {
+    if (type === 'video') return 'Tautan Video';
+    if (type === 'file') return 'Dokumen / Foto';
+    return 'Dokumen & Video';
+  };
 
   const triggerToast = (msg: string) => {
     setToastMsg(msg);
@@ -43,6 +55,16 @@ export const AssignmentListPage: React.FC = () => {
     if (!title || !description) return;
 
     const subj = subjects.find((s) => s.id === subjectId) || subjects[0];
+    const instructions = [
+      'Baca dengan seksama instruksi tugas di lembar kerja.',
+      submissionType === 'video'
+        ? 'Unggah video ke YouTube (Unlisted/Public) atau Google Drive (akses dapat dilihat), lalu tempel tautannya.'
+        : submissionType === 'file'
+        ? 'Unggah berkas jawaban format PDF, DOC, DOCX, PPT, PPTX, JPG, atau PNG (maksimal 10MB).'
+        : 'Kumpulkan berkas dokumen/foto (maks. 10MB) atau tautan video YouTube/Google Drive sesuai instruksi.',
+      'Kumpulkan sebelum tenggat waktu berakhir.',
+    ];
+
     addAssignment({
       subjectId: subj.id,
       subjectName: subj.name,
@@ -51,16 +73,16 @@ export const AssignmentListPage: React.FC = () => {
       teacherId: currentUser.id,
       title,
       description,
-      instructions: [
-        'Baca dengan seksama instruksi tugas di lembar kerja.',
-        'Unggah berkas jawaban format PDF atau source code.',
-        'Kumpulkan sebelum tenggat waktu berakhir.',
-      ],
+      instructions,
       dueDate: new Date(dueDate).toISOString(),
       maxScore: 100,
+      submissionType,
       status: 'published',
     });
 
+    setTitle('');
+    setDescription('');
+    setSubmissionType('both');
     setIsAddModalOpen(false);
     triggerToast(`Tugas baru "${title}" berhasil dipublikasikan ke rombel.`);
   };
@@ -102,16 +124,23 @@ export const AssignmentListPage: React.FC = () => {
           </p>
         </div>
 
-        {currentUser.role === 'guru' && (
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={() => setIsAddModalOpen(true)}
-            leftIcon={<PlusCircle className="w-4 h-4" />}
-          >
-            Buat Tugas Baru
-          </Button>
-        )}
+        <div className="flex items-center gap-2">
+          {isSupervisor && (
+            <Badge variant="default" size="md">
+              Mode Read-Only
+            </Badge>
+          )}
+          {currentUser.role === 'guru' && (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={() => setIsAddModalOpen(true)}
+              leftIcon={<PlusCircle className="w-4 h-4" />}
+            >
+              Buat Tugas Baru
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Filter and Search Bar */}
@@ -158,12 +187,24 @@ export const AssignmentListPage: React.FC = () => {
               className="bg-white p-5 rounded-xl border border-slate-200 hover:border-[#142B50] hover:shadow-sm transition-all flex flex-col md:flex-row md:items-center justify-between gap-4 cursor-pointer"
             >
               <div className="space-y-1.5">
-                <div className="flex items-center gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <Badge variant="primary" size="sm">
                     {asg.subjectName}
                   </Badge>
                   <span className="text-xs text-slate-400 font-medium">{asg.className}</span>
                   <Badge variant="default" size="sm">Maks: {asg.maxScore} Poin</Badge>
+                  <Badge variant="default" size="sm">
+                    <span className="inline-flex items-center gap-1">
+                      {asg.submissionType === 'video' ? (
+                        <Video className="w-3 h-3" />
+                      ) : asg.submissionType === 'file' ? (
+                        <Upload className="w-3 h-3" />
+                      ) : (
+                        <Layers className="w-3 h-3" />
+                      )}
+                      {getSubmissionTypeLabel(asg.submissionType)}
+                    </span>
+                  </Badge>
                 </div>
 
                 <h3 className="text-sm font-bold text-slate-900">{asg.title}</h3>
@@ -220,7 +261,7 @@ export const AssignmentListPage: React.FC = () => {
         onClose={() => setIsAddModalOpen(false)}
         title="Buat Penugasan Baru"
         description="Publikasikan instruksi dan tenggat pengumpulan tugas kepada siswa."
-        maxWidth="lg"
+        maxWidth="2xl"
       >
         <form onSubmit={handleCreateAssignment} className="space-y-4">
           <div>
@@ -237,7 +278,7 @@ export const AssignmentListPage: React.FC = () => {
             />
           </div>
 
-          <div className="grid grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1">
                 Mata Pelajaran & Kelas
@@ -266,6 +307,36 @@ export const AssignmentListPage: React.FC = () => {
                 required
                 className="w-full px-3 py-2 text-xs border border-slate-300 rounded-lg focus:ring-2 focus:ring-[#142B50] focus:outline-none"
               />
+            </div>
+          </div>
+
+          <div>
+            <span className="block text-xs font-semibold text-slate-700 mb-1.5">
+              Jenis Pengumpulan yang Diharapkan
+            </span>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+              {[
+                { id: 'file' as const, label: 'Unggah Dokumen/Foto', desc: 'PDF, Word, PPT, JPG, PNG', icon: <Upload className="w-4 h-4" /> },
+                { id: 'video' as const, label: 'Tautan Video', desc: 'YouTube / Google Drive', icon: <Video className="w-4 h-4" /> },
+                { id: 'both' as const, label: 'Keduanya', desc: 'Fleksibel (file & video)', icon: <Layers className="w-4 h-4" /> },
+              ].map((opt) => (
+                <button
+                  key={opt.id}
+                  type="button"
+                  onClick={() => setSubmissionType(opt.id)}
+                  className={`p-3 rounded-xl border text-left transition-colors cursor-pointer flex items-start gap-2 min-h-[44px] ${
+                    submissionType === opt.id
+                      ? 'border-[#142B50] bg-[#EAF0F8] text-[#142B50]'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                  }`}
+                >
+                  <span className="mt-0.5 shrink-0">{opt.icon}</span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-bold leading-snug">{opt.label}</p>
+                    <p className="text-[10px] text-slate-500 mt-0.5">{opt.desc}</p>
+                  </div>
+                </button>
+              ))}
             </div>
           </div>
 
